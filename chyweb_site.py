@@ -247,6 +247,7 @@ BASE = """<!doctype html>
       <span></span><span></span><span></span>
     </button>
     <nav class="menu" id="menu">
+      <a href="/">主页</a>
       <a href="/members">成员</a>
       <a href="/fleet">机队规模</a>
       <a href="/bases">航司基地</a>
