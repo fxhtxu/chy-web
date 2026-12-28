@@ -218,6 +218,10 @@ HOT_DOMESTIC = ['北京大兴', '郑州新郑', '青岛胶东', '宁波栎社', 
 HOT_INTL = ['美国洛杉矶', '美国纽约', '美国旧金山', '日本东京', '日本羽田', '悉尼']
 CHY_CHARTS = ["RJTT", "VHHH-GATE", "VHHH", "ZBAA", "ZBAD", "ZBDS", "ZBDT", "ZBDY", "ZBER", "ZBHH", "ZBLA", "ZBOW", "ZBSJ", "ZBTJ", "ZBYC", "ZBYN", "ZGCC", "ZGGG", "ZGHA", "ZGKL", "ZGNN", "ZGOW", "ZGSZ", "ZGZJ", "ZHEC", "ZHES", "ZHHH", "ZHYC", "ZJHK", "ZJQH", "ZJSY", "ZLDH", "ZLIC", "ZLLL", "ZLXN", "ZLXY", "ZPJH", "ZPLJ", "ZPMS", "ZPPP", "ZSAM", "ZSCG", "ZSCN", "ZSFZ", "ZSHC", "ZSJN", "ZSLG", "ZSLY", "ZSNB", "ZSNJ", "ZSNT", "ZSOF", "ZSPD", "ZSQD", "ZSQZ", "ZSSH", "ZSSS", "ZSTX", "ZSWH", "ZSWX", "ZSWZ", "ZSXZ", "ZSYA", "ZSYN", "ZSYT", "ZSZS", "ZUCK", "ZUGY", "ZUTF", "ZUXC", "ZWSH", "ZWWW", "ZYCC", "ZYDL", "ZYHB", "ZYTX"]
 
+CHY_AIRPORTS = [{'name': '北京首都国际机场', 'icao': 'ZBAA', 'iata': 'PEK', 'level': '4F', 'region': '华北', 'province': '北京', 'lat': 40.077349, 'lon': 116.596702, 'elevation': 116, 'city': 'Beijing'}, {'name': '北京大兴国际机场', 'icao': 'ZBAD', 'iata': 'PKX', 'level': '4F', 'region': '华北', 'province': '北京', 'lat': 39.501289, 'lon': 116.413967, 'elevation': 98, 'city': 'Beijing'}, {'name': '上海浦东国际机场', 'icao': 'ZSPD', 'iata': 'PVG', 'level': '4F', 'region': '华东', 'province': '上海', 'lat': 31.1434, 'lon': 121.805, 'elevation': 13, 'city': 'Shanghai (Pudong)'}, {'name': '广州白云国际机场', 'icao': 'ZGGG', 'iata': 'CAN', 'level': '4F', 'region': '中南', 'province': '广东', 'lat': 23.392401, 'lon': 113.299004, 'elevation': 50, 'city': 'Guangzhou (Huadu)'}, {'name': '深圳宝安国际机场', 'icao': 'ZGSZ', 'iata': 'SZX', 'level': '4F', 'region': '中南', 'province': '广东', 'lat': 22.639474, 'lon': 113.803262, 'elevation': 13, 'city': 'Shenzhen'}, {'name': '成都双流国际机场', 'icao': 'ZUUU', 'iata': 'CTU', 'level': '4F', 'region': '西南', 'province': '四川', 'lat': 30.558257, 'lon': 103.945966, 'elevation': 1625, 'city': 'Chengdu (Shuangliu)'}, {'name': '成都天府国际机场', 'icao': 'ZUTF', 'iata': 'TFU', 'level': '4F', 'region': '西南', 'province': '四川', 'lat': 30.31252, 'lon': 104.441284, 'elevation': 1440, 'city': 'Chengdu (Jianyang)'}, {'name': '重庆江北国际机场', 'icao': 'ZUCK', 'iata': 'CKG', 'level': '4F', 'region': '西南', 'province': '重庆', 'lat': 29.712254, 'lon': 106.651895, 'elevation': 1365, 'city': 'Chongqing'}, {'name': '昆明长水国际机场', 'icao': 'ZPPP', 'iata': 'KMG', 'level': '4F', 'region': '西南', 'province': '云南', 'lat': 25.110313, 'lon': 102.936743, 'elevation': 6903, 'city': 'Kunming'}, {'name': '西安咸阳国际机场', 'icao': 'ZLXY', 'iata': 'XIY', 'level': '4F', 'region': '西北', 'province': '陕西', 'lat': 34.442207, 'lon': 108.762385, 'elevation': 1572, 'city': "Xi'an"}, {'name': '杭州萧山国际机场', 'icao': 'ZSHC', 'iata': 'HGH', 'level': '4F', 'region': '华东', 'province': '浙江', 'lat': 30.23609, 'lon': 120.428865, 'elevation': 23, 'city': 'Hangzhou'}, {'name': '南京禄口国际机场', 'icao': 'ZSNJ', 'iata': 'NKG', 'level': '4F', 'region': '华东', 'province': '江苏', 'lat': 31.735032, 'lon': 118.865949, 'elevation': 49, 'city': 'Nanjing'}, {'name': '郑州新郑国际机场', 'icao': 'ZHCC', 'iata': 'CGO', 'level': '4F', 'region': '中南', 'province': '河南', 'lat': 34.526497, 'lon': 113.849165, 'elevation': 495, 'city': 'Zhengzhou'}, {'name': '武汉天河国际机场', 'icao': 'ZHHH', 'iata': 'WUH', 'level': '4F', 'region': '中南', 'province': '湖北', 'lat': 30.774798, 'lon': 114.213723, 'elevation': 113, 'city': 'Wuhan (Huangpi)'}, {'name': '青岛胶东国际机场', 'icao': 'ZSQD', 'iata': 'TAO', 'level': '4F', 'region': '华东', 'province': '山东', 'lat': 36.361953, 'lon': 120.088171, 'elevation': 30, 'city': 'Qingdao (Jiaozhou)'}, {'name': '南宁吴圩国际机场', 'icao': 'ZGNN', 'iata': 'NNG', 'level': '4F', 'region': '中南', 'province': '广西', 'lat': 22.598071, 'lon': 108.181922, 'elevation': 421, 'city': 'Nanning (Jiangnan)'}, {'name': '香港国际机场', 'icao': 'VHHH', 'iata': 'HKG', 'level': '4F', 'region': '港澳台', 'province': '香港', 'lat': 22.31184, 'lon': 113.914862, 'elevation': 28, 'city': 'Hong Kong'}, {'name': '桃园国际机场', 'icao': 'RCTP', 'iata': 'TPE', 'level': '4F', 'region': '港澳台', 'province': '台湾', 'lat': 25.0777, 'lon': 121.233002, 'elevation': 106, 'city': 'Taoyuan'}, {'name': '天津滨海国际机场', 'icao': 'ZBTJ', 'iata': 'TSN', 'level': '4E', 'region': '华北', 'province': '天津', 'lat': 39.124401092499994, 'lon': 117.346000671, 'elevation': 10, 'city': 'Tianjin'}, {'name': '石家庄正定国际机场', 'icao': 'ZBSJ', 'iata': 'SJW', 'level': '4E', 'region': '华北', 'province': '河北', 'lat': 38.280701, 'lon': 114.696999, 'elevation': 233, 'city': 'Shijiazhuang'}, {'name': '太原武宿国际机场', 'icao': 'ZBYN', 'iata': 'TYN', 'level': '4E', 'region': '华北', 'province': '山西', 'lat': 37.746899, 'lon': 112.627998, 'elevation': 2575, 'city': 'Taiyuan'}, {'name': '呼和浩特白塔国际机场', 'icao': 'ZBHH', 'iata': 'HET', 'level': '4E', 'region': '华北', 'province': '内蒙古', 'lat': 40.849658, 'lon': 111.824598, 'elevation': 3556, 'city': 'Hohhot'}, {'name': '鄂尔多斯伊金霍洛国际机场', 'icao': 'ZBDS', 'iata': 'DSN', 'level': '4E', 'region': '华北', 'province': '内蒙古', 'lat': 39.493514, 'lon': 109.8599, 'elevation': 4557, 'city': 'Ordos'}, {'name': '运城关公国际机场', 'icao': 'ZBYC', 'iata': 'YCU', 'level': '4E', 'region': '华北', 'province': '山西', 'lat': 35.117823, 'lon': 111.034023, 'elevation': 1242, 'city': 'Yuncheng (Yanhu)'}, {'name': '沈阳桃仙国际机场', 'icao': 'ZYTX', 'iata': 'SHE', 'level': '4E', 'region': '东北', 'province': '辽宁', 'lat': 41.6398, 'lon': 123.483668, 'elevation': 198, 'city': 'Shenyang'}, {'name': '大连周水子国际机场', 'icao': 'ZYTL', 'iata': 'DLC', 'level': '4E', 'region': '东北', 'province': '辽宁', 'lat': 38.965719, 'lon': 121.538477, 'elevation': 107, 'city': 'Dalian (Ganjingzi)'}, {'name': '长春龙嘉国际机场', 'icao': 'ZYCC', 'iata': 'CGQ', 'level': '4E', 'region': '东北', 'province': '吉林', 'lat': 43.996201, 'lon': 125.684998, 'elevation': 706, 'city': 'Changchun'}, {'name': '哈尔滨太平国际机场', 'icao': 'ZYHB', 'iata': 'HRB', 'level': '4E', 'region': '东北', 'province': '黑龙江', 'lat': 45.623402, 'lon': 126.25, 'elevation': 457, 'city': 'Harbin'}, {'name': '上海虹桥国际机场', 'icao': 'ZSSS', 'iata': 'SHA', 'level': '4E', 'region': '华东', 'province': '上海', 'lat': 31.198104, 'lon': 121.33426, 'elevation': 10, 'city': 'Shanghai (Minhang)'}, {'name': '无锡硕放国际机场', 'icao': 'ZSWX', 'iata': 'WUX', 'level': '4E', 'region': '华东', 'province': '江苏', 'lat': 31.496952, 'lon': 120.43038, 'elevation': 24, 'city': 'Wuxi'}, {'name': '常州奔牛国际机场', 'icao': 'ZSCG', 'iata': 'CZX', 'level': '4E', 'region': '华东', 'province': '江苏', 'lat': 31.920485, 'lon': 119.77546, 'elevation': 33, 'city': 'Changzhou'}, {'name': '南通兴东国际机场', 'icao': 'ZSNT', 'iata': 'NTG', 'level': '4E', 'region': '华东', 'province': '江苏', 'lat': 32.073566, 'lon': 120.980076, 'elevation': 16, 'city': 'Nantong (Tongzhou)'}, {'name': '扬州泰州国际机场', 'icao': 'ZSYA', 'iata': 'YTY', 'level': '4E', 'region': '华东', 'province': '江苏', 'lat': 32.5634, 'lon': 119.7198, 'elevation': 7, 'city': 'Yangzhou'}, {'name': '宁波栎社国际机场', 'icao': 'ZSNB', 'iata': 'NGB', 'level': '4E', 'region': '华东', 'province': '浙江', 'lat': 29.82670021057129, 'lon': 121.46199798583984, 'elevation': 13, 'city': 'Ningbo'}, {'name': '温州龙湾国际机场', 'icao': 'ZSWZ', 'iata': 'WNZ', 'level': '4E', 'region': '华东', 'province': '浙江', 'lat': 27.910572, 'lon': 120.853465, 'elevation': 13, 'city': 'Wenzhou (Longwan)'}, {'name': '合肥新桥国际机场', 'icao': 'ZSOF', 'iata': 'HFE', 'level': '4E', 'region': '华东', 'province': '安徽', 'lat': 31.98779, 'lon': 116.9769, 'elevation': 207, 'city': 'Hefei'}, {'name': '芜湖宣州机场', 'icao': 'ZSWA', 'iata': 'WXA', 'level': '4E', 'region': '华东', 'province': '安徽', 'lat': 31.1045, 'lon': 118.66687, 'elevation': 80, 'city': 'Wuhu'}, {'name': '福州长乐国际机场', 'icao': 'ZSFZ', 'iata': 'FOC', 'level': '4E', 'region': '华东', 'province': '福建', 'lat': 25.929254, 'lon': 119.672524, 'elevation': 46, 'city': 'Fuzhou (Changle)'}, {'name': '厦门高崎国际机场', 'icao': 'ZSAM', 'iata': 'XMN', 'level': '4E', 'region': '华东', 'province': '福建', 'lat': 24.543889, 'lon': 118.127454, 'elevation': 59, 'city': 'Xiamen'}, {'name': '南昌昌北国际机场', 'icao': 'ZSCN', 'iata': 'KHN', 'level': '4E', 'region': '华东', 'province': '江西', 'lat': 28.864815, 'lon': 115.90271, 'elevation': 143, 'city': 'Nanchang'}, {'name': '济南遥墙国际机场', 'icao': 'ZSJN', 'iata': 'TNA', 'level': '4E', 'region': '华东', 'province': '山东', 'lat': 36.857201, 'lon': 117.216003, 'elevation': 76, 'city': 'Jinan (Licheng)'}, {'name': '烟台蓬莱国际机场', 'icao': 'ZSYT', 'iata': 'YNT', 'level': '4E', 'region': '华东', 'province': '山东', 'lat': 37.659724, 'lon': 120.978124, 'elevation': 154, 'city': 'Yantai'}, {'name': '长沙黄花国际机场', 'icao': 'ZGHA', 'iata': 'CSX', 'level': '4E', 'region': '中南', 'province': '湖南', 'lat': 28.189199, 'lon': 113.220001, 'elevation': 217, 'city': 'Changsha (Changsha)'}, {'name': '珠海金湾国际机场', 'icao': 'ZGZH', 'iata': 'ZUH', 'level': '4E', 'region': '中南', 'province': '广东', 'lat': 24.2075, 'lon': 109.390999, 'elevation': 295, 'city': 'Liuzhou (Liujiang)'}, {'name': '揭阳潮汕国际机场', 'icao': 'ZGOW', 'iata': 'SWA', 'level': '4E', 'region': '中南', 'province': '广东', 'lat': 23.552, 'lon': 116.5033, 'elevation': 0, 'city': 'Jieyang (Rongcheng)'}, {'name': '汕头潮南国际机场', 'icao': 'ZGST', 'iata': 'SWA', 'level': '4E', 'region': '中南', 'province': '广东', 'lat': None, 'lon': None, 'elevation': None, 'city': ''}, {'name': '桂林两江国际机场', 'icao': 'ZGKL', 'iata': 'KWL', 'level': '4E', 'region': '中南', 'province': '广西', 'lat': 25.219828, 'lon': 110.039553, 'elevation': 570, 'city': 'Guilin (Lingui)'}, {'name': '海口美兰国际机场', 'icao': 'ZJHK', 'iata': 'HAK', 'level': '4E', 'region': '中南', 'province': '海南', 'lat': 19.9349, 'lon': 110.459, 'elevation': 75, 'city': 'Haikou (Meilan)'}, {'name': '三亚凤凰国际机场', 'icao': 'ZJSY', 'iata': 'SYX', 'level': '4E', 'region': '中南', 'province': '海南', 'lat': 18.3029, 'lon': 109.412003, 'elevation': 92, 'city': 'Sanya (Tianya)'}, {'name': '贵阳龙洞堡国际机场', 'icao': 'ZUGY', 'iata': 'KWE', 'level': '4E', 'region': '西南', 'province': '贵州', 'lat': 26.541805, 'lon': 106.80402, 'elevation': 3736, 'city': 'Guiyang (Nanming)'}, {'name': '拉萨贡嘎国际机场', 'icao': 'ZULS', 'iata': 'LXA', 'level': '4E', 'region': '西南', 'province': '西藏', 'lat': 29.298001, 'lon': 90.911951, 'elevation': 11713, 'city': 'Shannan (Gonggar)'}, {'name': '兰州中川国际机场', 'icao': 'ZLLL', 'iata': 'LHW', 'level': '4E', 'region': '西北', 'province': '甘肃', 'lat': 36.515202, 'lon': 103.620003, 'elevation': 6388, 'city': 'Lanzhou (Yongdeng)'}, {'name': '乌鲁木齐地窝堡国际机场', 'icao': 'ZWUU', 'iata': 'URC', 'level': '4E', 'region': '西北', 'province': '新疆', 'lat': None, 'lon': None, 'elevation': None, 'city': ''}, {'name': '鄂州花湖国际机场', 'icao': 'ZHEC', 'iata': 'EHU', 'level': '4E', 'region': '中南', 'province': '湖北', 'lat': 30.341178, 'lon': 115.03926, 'elevation': 86, 'city': 'Ezhou'}, {'name': '澳门国际机场', 'icao': 'VMMC', 'iata': 'MFM', 'level': '4E', 'region': '港澳台', 'province': '澳门', 'lat': 22.149599, 'lon': 113.592003, 'elevation': 20, 'city': 'Nossa Senhora do Carmo'}, {'name': '台北松山机场', 'icao': 'RCSS', 'iata': 'TSA', 'level': '4E', 'region': '港澳台', 'province': '台湾', 'lat': 25.067244, 'lon': 121.552822, 'elevation': 18, 'city': 'Taipei (Songshan)'}, {'name': '高雄国际机场', 'icao': 'RCKH', 'iata': 'KHH', 'level': '4E', 'region': '港澳台', 'province': '台湾', 'lat': 22.577101, 'lon': 120.349998, 'elevation': 31, 'city': 'Kaohsiung (Xiaogang)'}, {'name': '绵阳南郊机场', 'icao': 'ZUMY', 'iata': 'MIG', 'level': '4D', 'region': '西南', 'province': '四川', 'lat': 31.428101, 'lon': 104.740997, 'elevation': 7874, 'city': 'Mianyang (Fucheng)'}, {'name': '宜宾五粮液国际机场', 'icao': 'ZUYB', 'iata': 'YBP', 'level': '4D', 'region': '西南', 'province': '四川', 'lat': 28.858431, 'lon': 104.526157, 'elevation': 1378, 'city': 'Yibin (Cuiping)'}, {'name': '九寨黄龙机场', 'icao': 'ZUJZ', 'iata': 'JZH', 'level': '4D', 'region': '西南', 'province': '四川', 'lat': 32.853333, 'lon': 103.682222, 'elevation': 11327, 'city': 'Ngawa (Songpan)'}, {'name': '西昌青山国际机场', 'icao': 'ZUXC', 'iata': 'XIC', 'level': '4D', 'region': '西南', 'province': '四川', 'lat': 27.9891, 'lon': 102.183998, 'elevation': 5112, 'city': 'Liangshan (Xichang)'}, {'name': '丽江三义国际机场', 'icao': 'ZPLJ', 'iata': 'LJG', 'level': '4D', 'region': '西南', 'province': '云南', 'lat': 26.677483, 'lon': 100.244944, 'elevation': 7359, 'city': 'Lijiang'}, {'name': '西双版纳嘎洒国际机场', 'icao': 'ZPJH', 'iata': 'JHG', 'level': '4D', 'region': '西南', 'province': '云南', 'lat': 21.974648, 'lon': 100.762224, 'elevation': 1815, 'city': 'Jinghong (Gasa)'}, {'name': '大理凤仪国际机场', 'icao': 'ZPDL', 'iata': 'DLU', 'level': '4D', 'region': '西南', 'province': '云南', 'lat': 25.649401, 'lon': 100.319, 'elevation': 7050, 'city': 'Dali (Xiaguan)'}, {'name': '迪庆香格里拉机场', 'icao': 'ZPDQ', 'iata': 'DIG', 'level': '4D', 'region': '西南', 'province': '云南', 'lat': 27.7936, 'lon': 99.6772, 'elevation': 10761, 'city': 'Diqing (Shangri-La)'}, {'name': '张家界荷花国际机场', 'icao': 'ZGDY', 'iata': 'DYG', 'level': '4D', 'region': '中南', 'province': '湖南', 'lat': 29.104749, 'lon': 110.442786, 'elevation': 8530, 'city': 'Zhangjiajie (Yongding)'}, {'name': '湛江吴川国际机场', 'icao': 'ZGZJ', 'iata': 'ZHA', 'level': '4D', 'region': '中南', 'province': '广东', 'lat': 21.481667, 'lon': 110.590278, 'elevation': 0, 'city': 'Zhanjiang'}, {'name': '泉州晋江国际机场', 'icao': 'ZSQZ', 'iata': 'JJN', 'level': '4D', 'region': '华东', 'province': '福建', 'lat': 24.795855, 'lon': 118.588599, 'elevation': 39, 'city': 'Quanzhou'}, {'name': '黄山屯溪国际机场', 'icao': 'ZSTX', 'iata': 'TXN', 'level': '4D', 'region': '华东', 'province': '安徽', 'lat': 29.733299, 'lon': 118.255997, 'elevation': 0, 'city': 'Huangshan'}, {'name': '赣州黄金国际机场', 'icao': 'ZSGZ', 'iata': 'KOW', 'level': '4D', 'region': '华东', 'province': '江西', 'lat': 25.853333, 'lon': 114.778889, 'elevation': 387, 'city': 'Ganzhou'}, {'name': '威海大水泊国际机场', 'icao': 'ZSWH', 'iata': 'WEH', 'level': '4D', 'region': '华东', 'province': '山东', 'lat': 37.187099, 'lon': 122.228996, 'elevation': 145, 'city': 'Weihai'}, {'name': '临沂启阳国际机场', 'icao': 'ZSLY', 'iata': 'LYI', 'level': '4D', 'region': '华东', 'province': '山东', 'lat': 35.052918, 'lon': 118.411828, 'elevation': 177, 'city': 'Linyi (Hedong)'}, {'name': '延吉朝阳川国际机场', 'icao': 'ZYYJ', 'iata': 'YNJ', 'level': '4D', 'region': '东北', 'province': '吉林', 'lat': 42.8828010559, 'lon': 129.451004028, 'elevation': 624, 'city': 'Yanji'}, {'name': '牡丹江海浪国际机场', 'icao': 'ZYMD', 'iata': 'MDG', 'level': '4D', 'region': '东北', 'province': '黑龙江', 'lat': 44.525172, 'lon': 129.568634, 'elevation': 883, 'city': 'Mudanjiang'}, {'name': '白山长白山机场', 'icao': 'ZYBS', 'iata': 'NBS', 'level': '4D', 'region': '东北', 'province': '吉林', 'lat': 42.066944, 'lon': 127.602222, 'elevation': 2874, 'city': 'Baishan'}, {'name': '台中清泉岗机场', 'icao': 'RCMQ', 'iata': 'RMQ', 'level': '4D', 'region': '港澳台', 'province': '台湾', 'lat': 24.2647, 'lon': 120.621002, 'elevation': 663, 'city': 'Taichung (Qingshui)'}]
+CHY_AIRCRAFT = [{'mfr': '中国商飞 COMAC', 'name': 'C909（ARJ21）', 'cap': '两舱78座 / 全经济90-97座', 'range': '标准2225km，增程3700km', 'desc': '我国首款自主适航支线客机，尾部双发布局，短距起降能力极强，适配高原、高寒、支线机场。', 'routes': '国内支线、高原短途、省区通勤航线'}, {'mfr': '中国商飞 COMAC', 'name': 'C919', 'cap': '混合158座 / 全经济169-192座', 'range': '标准4075km，最大5555km', 'desc': '国产自主知识产权干线客机，对标空客A320neo、波音737MAX，搭载LEAP-1C发动机。', 'routes': '国内干线、东亚/东南亚中短途国际航线'}, {'mfr': '中国商飞 COMAC', 'name': 'C929（在研）', 'cap': '三舱标准280座', 'range': '12000km', 'desc': '国产首款洲际宽体客机，对标空客A350、波音787，预计2030年前后首飞交付。', 'routes': '洲际超长跨洋航线'}, {'mfr': '空中客车 AIRBUS', 'name': 'A220-100 / A220-300', 'cap': '100-150座', 'range': '6200-6350km', 'desc': '空客收购庞巴迪后推出的小型干线机，2+3布局无中间座，舒适度接近宽体。', 'routes': '短途支线、中短程国际航线'}, {'mfr': '空中客车 AIRBUS', 'name': 'A319ceo / A319neo', 'cap': '124-156座', 'range': '6950km', 'desc': '短机身高灵活性机型，国内大量用于高原进藏航线。', 'routes': '高原进藏航线、短途国际航线'}, {'mfr': '空中客车 AIRBUS', 'name': 'A320ceo / A320neo', 'cap': '150-180座', 'range': '6400km', 'desc': '世界首款电传操纵民用客机，国内干线主力机型，燃油效率高。', 'routes': '国内干线、中短途国际航线'}, {'mfr': '空中客车 AIRBUS', 'name': 'A321ceo / A321neo', 'cap': '180-240座', 'range': '7400km（XLR 8700km）', 'desc': 'A320最长机身，A321XLR是全球唯一可跨大西洋的单通道客机。', 'routes': '高流量干线、跨大西洋航线'}, {'mfr': '空中客车 AIRBUS', 'name': 'A330-200 / A330-900neo', 'cap': '260-300座', 'range': '12500-13300km', 'desc': '经典双通道宽体客机，A330neo换装罗罗Trent 7000发动机，运营经济性优秀。', 'routes': '中长途国际航线、洲际航线'}, {'mfr': '空中客车 AIRBUS', 'name': 'A350-900 / A350-1000', 'cap': '300-369座', 'range': '15000-16100km', 'desc': '空客新一代宽体旗舰，大量碳纤维复合材料，超长航程与高舒适度。', 'routes': '洲际超长航线'}, {'mfr': '波音 BOEING', 'name': 'B737-700 / B737-800', 'cap': '126-189座', 'range': '5400-5765km', 'desc': '波音737NG系列，全球最畅销窄体客机之一，国内干线大量运营。', 'routes': '国内干线、中短途国际航线'}, {'mfr': '波音 BOEING', 'name': 'B737 MAX 8 / MAX 9', 'cap': '178-193座', 'range': '6570-6570km', 'desc': '737最新改型，换装CFM LEAP-1B发动机，燃油消耗降低约14%。', 'routes': '国内干线、中短程国际航线'}, {'mfr': '波音 BOEING', 'name': 'B787-8 / B787-9 / B787-10', 'cap': '242-336座', 'range': '11900-14100km', 'desc': '梦想客机系列，大量复合材料与电传操纵，客舱湿度与舷窗体验出色。', 'routes': '中远程国际、洲际航线'}, {'mfr': '波音 BOEING', 'name': 'B777-300ER / B777-9', 'cap': '350-426座', 'range': '13650-15700km', 'desc': '双发宽体远程主力，GE90发动机推力强劲；B777-9为最新一代。', 'routes': '洲际超长航线、高密度干线'}, {'mfr': '巴航工业 EMBRAER', 'name': 'E190 / E195-E2', 'cap': '100-146座', 'range': '4500-4800km', 'desc': '巴西航空工业E-Jet系列支线客机，经济性好，适合中小城市航线。', 'routes': '支线航线、二三线城市通勤'}, {'mfr': '庞巴迪 / 三菱', 'name': 'CRJ900', 'cap': '76-90座', 'range': '2956km', 'desc': '经典支线喷气客机，后置双发，运营成本低。', 'routes': '短途支线航线'}]
+CHY_KNOWLEDGE = [{'id': 'kb_ebf74abf1bfa1aff8b', 'title': '大风来袭，这份提示单请收好！', 'source': '天津应急', 'category': '自然灾害', 'tags': ['大风'], 'summary': '图文简介： 大风来袭，如何安全居家？如何谨慎出行？如何识别风险？', 'publishDate': '2025-04-10', 'link': 'https://cloud.kepuchina.cn/newSearch/imgText?id=7309757383160881152', 'intro': '图文简介： 大风来袭，如何安全居家？如何谨慎出行？如何识别风险？', 'sections': [{'heading': '正文', 'paragraphs': ['图文简介： 大风来袭，如何安全居家？如何谨慎出行？如何识别风险？', '![1744286941478.png](/uploads/1795957258962_05ac2766.png)', '来源: 天津应急']}], 'imageUrl': '/uploads/1795958295434_e59596ab.png', 'notice': '测试', 'bannerUrl': '/uploads/1797568515752_2690a61d.jpg', 'bannerLink': '', 'bannerText': '仓颉 Three.cj 项目与您相约北京', 'createdAt': 1795957286294, 'updatedAt': 1797568523130}, {'id': 'kb_f5bee0755eae0bd556', 'title': '发洪水时如何自救', 'source': '中华人民共和国应急管理部', 'category': '自然灾害', 'tags': ['洪水'], 'summary': '发洪水时如何自救', 'publishDate': '2019-04-01 11:14', 'link': 'https://www.mem.gov.cn/kp/zrzh/201904/t20190401_366129.shtml', 'intro': '', 'sections': [{'heading': '正文', 'paragraphs': ['遭遇水灾该如何逃生是我们要了解的常识知识。天灾人祸都是无法预料的，只有生活中注意健康意识，增加自我保护能力才能阻止一切的发生。洪水是可怕的自然灾害之一，当发生洪水的时候一定不要过于紧张，寻找身边一切可能自求的工具。那么发洪水时如何自救呢？今天了解一下这一自然灾害安全小知识。', '发洪水时如何自救', '1、受到洪水威胁，如果时间充裕，应按照预定路线，有组织地向山坡、高地等处转移；在措手不及，已经受到洪水包围的情况下，要尽可能利用船只、木排、门板、木床等，做水上转移。', '2、洪水来得太快，已经来不及转移时，要立即爬上屋顶、楼房高屋、大树、高墙，做暂时避险，等待援救，不要单身游水转移。', '3、在山区，如果连降大雨，用容易暴发山洪。遇到这种情况，应该注意避免渡河，以防止被山洪冲走，还要注意防止山体滑坡、滚石、泥石流的伤害。', '4、发现高压线铁塔倾倒、电线低垂或断折；要远离避险，不可触摸或接近，防止触电。', '5、洪水过后，要服用预防流行病的药物，做好卫生防疫工作，避免发生传染病。']}], 'imageUrl': '', 'notice': '', 'bannerUrl': '', 'bannerLink': '', 'bannerText': '', 'createdAt': 1795439665945, 'updatedAt': 1795439665945}]
+
 
 # ==========================================================================
 # 页面模板
@@ -256,6 +260,11 @@ BASE = """<!doctype html>
       <a href="/liveries">涂装展览</a>
       <a href="/routes">热门航线</a>
       <a href="/charts">航图查看</a>
+      <a href="/airports">机场快速查询</a>
+      <a href="/terminal">终端服务</a>
+      <a href="/checklist">ATIS &amp; PDC 清单</a>
+      <a href="/library">资料库</a>
+      <a href="/aircraft">机型大全</a>
       <a href="/tasks">执飞航线任务</a>
       <a href="/help">帮助中心</a>
       <a href="/about">关于</a>
@@ -484,6 +493,41 @@ main{flex:1}
 .chart-viewer .spacer{flex:1}
 .ctyline{text-align:center;margin:0 0 14px;font-size:13px;color:var(--text-2)}
 .ctyline b{color:var(--blue)}
+.rowhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+.spacer{flex:1}
+.searchrow{display:flex;gap:8px;flex-wrap:wrap}
+.searchinput{flex:1;min-width:200px;padding:10px 12px;border:1px solid var(--input-border);border-radius:12px;
+ font-size:14px;font-family:inherit;color:var(--text);background:#fff}
+.searchinput:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px #0071e326}
+.apitem{background:#fff;border:1px solid var(--border);border-radius:14px;padding:14px 16px;cursor:pointer;
+ box-shadow:0 4px 18px #0000000d;transition:transform .18s,box-shadow .18s}
+.apitem:hover{transform:translateY(-2px);box-shadow:0 10px 30px #0000001a}
+.apico{font-weight:700;font-size:16px;color:var(--blue);letter-spacing:.3px}
+.apname{font-weight:600;margin:4px 0 2px;font-size:14px}
+.apmeta{font-size:12px;color:var(--text-2)}
+.kvgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.kv{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;font-size:13px}
+.kv span{display:block;color:var(--text-2);font-size:11.5px;margin-bottom:2px}
+.kv b{font-size:14px;word-break:break-all}
+.rawbox{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px;
+ font-size:13px;line-height:1.75;word-break:break-all;white-space:pre-wrap;margin:4px 0 14px;color:var(--text)}
+.card h4{font-size:14px;margin:14px 0 6px;color:var(--text)}
+.accard{background:#fff;border:1px solid var(--border);border-radius:16px;padding:18px 20px;
+ box-shadow:0 4px 18px #0000000d;transition:transform .18s,box-shadow .18s}
+.accard:hover{transform:translateY(-2px);box-shadow:0 12px 32px #0000001a}
+.accard h3{margin:0 0 2px;font-size:16px;font-weight:600}
+.accard .amfr{font-size:12px;color:var(--text-2);margin-bottom:8px}
+.accard .spec{font-size:13px;color:var(--text-2);line-height:1.8;margin-bottom:6px}
+.accard .spec b{color:var(--text)}
+.accard p{font-size:13px;line-height:1.75;color:var(--text-2);margin:0}
+.libcard{background:#fff;border:1px solid var(--border);border-radius:16px;padding:18px 20px;cursor:pointer;
+ box-shadow:0 4px 18px #0000000d;transition:transform .18s}
+.libcard:hover{transform:translateY(-2px)}
+.libcard h4{margin:8px 0 6px;font-size:15.5px}
+.libcard p{font-size:13px;color:var(--text-2);line-height:1.7;margin:0 0 8px}
+.libtags{display:flex;gap:6px;flex-wrap:wrap}
+.libtag{background:#0071e31a;color:var(--blue);border-radius:980px;font-size:11.5px;padding:2px 9px}
+.clmsg{font-size:12.5px;color:var(--green)}
 .footer{border-top:1px solid var(--border);margin-top:48px;padding:22px 0;color:var(--text-2);font-size:12.5px}
 .footer .wrap{text-align:center}
 .footer .muted{font-size:12px;margin-top:4px;color:var(--gray)}
@@ -493,7 +537,7 @@ main{flex:1}
  .ctybadge{order:3;font-size:11px;padding:4px 9px}
  .hqlink{order:3;font-size:11.5px;padding:4px 10px}
  .stats{grid-template-columns:repeat(2,1fr)}
- .two-col,.grid3{grid-template-columns:1fr}
+ .two-col,.grid3,.kvgrid{grid-template-columns:1fr}
  .row2,.row3{grid-template-columns:1fr}
  .hero h1{font-size:30px}
  .hero{padding:36px 16px 28px}
@@ -1017,13 +1061,308 @@ def uploads_get(filename):
 # ==========================================================================
 # 执飞航线任务
 # ==========================================================================
+
+# ==========================================================================
+# 飞行员工具：机场查询 / 终端服务 / ATIS & PDC 清单 / 资料库 / 机型大全
+# ==========================================================================
+@app.route('/airports')
+def airports_page():
+    import json as _json
+    data = _json.dumps(CHY_AIRPORTS, ensure_ascii=False)
+    charts = _json.dumps(CHY_CHARTS, ensure_ascii=False)
+    head = (
+        '<h2 class="pagetitle">机场快速查询</h2>'
+        '<p class="pagesub">中国主要民用运输机场 · 共 ' + str(len(CHY_AIRPORTS)) + ' 个</p>'
+        '<div class="card"><div class="searchrow">'
+        '<input class="searchinput" id="apSearch" placeholder="输入中文名 / ICAO / IATA，如 北京、ZBAA、PEK">'
+        '<select class="searchinput" id="apRegion" style="max-width:150px"></select>'
+        '</div><div class="grid3" id="apList" style="margin-top:14px"></div></div>'
+        '<div id="apDetail"></div>'
+        '<script>'
+    )
+    js = r"""
+const AIRPORTS = """ + data + r""";
+const CHART_CODES = """ + charts + r""";
+function _el(id){return document.getElementById(id);}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+(function(){
+  const sel=_el('apRegion');
+  ['全部','华北','华东','中南','西南','西北','东北','港澳台'].forEach(function(r){
+    const o=document.createElement('option'); o.textContent=r; sel.appendChild(o);
+  });
+  function show(a){
+    if(!a) return;
+    const has=CHART_CODES.indexOf(a.icao)>=0;
+    let h='<div class="card"><div class="rowhead"><h3>'+esc(a.name)+'</h3><span class="code">'+esc(a.icao)+'</span>';
+    if(a.iata) h+='<span class="code">'+esc(a.iata)+'</span>';
+    h+='<span class="spacer"></span>';
+    if(has) h+='<a class="btn small" href="/charts?code='+encodeURIComponent(a.icao)+'">查看航图</a>';
+    h+='<button class="btn small ghost" id="apClose" type="button">关闭</button></div>';
+    h+='<div class="kvgrid" style="margin-top:12px">';
+    const rows=[['机场名称',a.name],['ICAO 代码',a.icao],['IATA 代码',a.iata||'--'],['机场等级',a.level||'--'],['所属大区',a.region||'--'],['省 / 直辖市',a.province||'--'],['城市',a.city||'--'],['标高',(a.elevation!=null? a.elevation+' ft':'--')],['纬度',(a.lat!=null? Number(a.lat).toFixed(4):'--')],['经度',(a.lon!=null? Number(a.lon).toFixed(4):'--')]];
+    rows.forEach(function(r){ h+='<div class="kv"><span>'+esc(r[0])+'</span><b>'+esc(r[1])+'</b></div>'; });
+    h+='</div></div>';
+    const d=_el('apDetail');
+    d.innerHTML=h;
+    d.scrollIntoView({behavior:'smooth', block:'start'});
+    const c=_el('apClose'); if(c) c.onclick=function(){ d.innerHTML=''; };
+  }
+  function draw(){
+    const q=(_el('apSearch').value||'').trim().toLowerCase();
+    const region=sel.value;
+    const list=AIRPORTS.filter(function(a){
+      if(region!=='全部' && a.region!==region) return false;
+      if(!q) return true;
+      return [a.name,a.icao,a.iata,a.city,a.province].some(function(v){return String(v||'').toLowerCase().includes(q);});
+    });
+    const box=_el('apList');
+    if(!list.length){ box.innerHTML='<p class="muted">没有匹配的机场</p>'; return; }
+    box.innerHTML=list.map(function(a){
+      const i=AIRPORTS.indexOf(a);
+      return '<div class="apitem" data-i="'+i+'"><div class="apico">'+esc(a.icao)+' <span class="code">'+esc(a.iata||'—')+'</span></div><div class="apname">'+esc(a.name)+'</div><div class="apmeta">'+esc(a.region||'')+' · '+esc(a.province||'')+(a.city?' · '+esc(a.city):'')+(a.level?' · '+esc(a.level):'')+'</div></div>';
+    }).join('');
+    box.querySelectorAll('.apitem').forEach(function(el){ el.onclick=function(){ show(AIRPORTS[Number(el.getAttribute('data-i'))]); }; });
+  }
+  _el('apSearch').oninput=draw;
+  sel.onchange=draw;
+  draw();
+})();
+</script>
+"""
+    return render(head + js, '机场快速查询')
+
+
+@app.route('/terminal')
+def terminal_page():
+    import json as _json
+    data = _json.dumps([{'icao': a['icao'], 'name': a['name']} for a in CHY_AIRPORTS], ensure_ascii=False)
+    head = (
+        '<h2 class="pagetitle">终端服务</h2>'
+        '<p class="pagesub">机场气象数据查询 · METAR / TAF / ATIS 通播</p>'
+        '<div class="card"><div class="searchrow">'
+        '<input class="searchinput" id="atisIcao" maxlength="4" placeholder="输入 ICAO 机场代码，如 ZBAA" style="text-transform:uppercase">'
+        '<button class="btn" id="atisQuery" type="button" style="margin-top:0">查询气象</button>'
+        '</div><p class="muted" style="font-size:12px;margin:10px 0 0">ATIS 由 METAR 合成，仅供参考。</p></div>'
+        '<div id="atisResult"></div>'
+        '<script>'
+    )
+    js = r"""
+const APS = """ + data + r""";
+function _el(id){return document.getElementById(id);}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+async function query(){
+  const code=(_el('atisIcao').value||'').trim().toUpperCase();
+  const box=_el('atisResult');
+  if(!/^[A-Z0-9]{4}$/.test(code)){ box.innerHTML='<div class="card"><p class="muted">请输入 4 位 ICAO 机场代码</p></div>'; return; }
+  box.innerHTML='<div class="card"><p class="muted">正在查询 '+esc(code)+' 气象数据…</p></div>';
+  try{
+    const r=await fetch('https://gzh.voidfly.cn/api/atis?icao='+encodeURIComponent(code));
+    const j=await r.json();
+    if(!j || !j.success) throw new Error((j&&j.message)||'查询失败');
+    const d=j.data||{};
+    const ap=APS.find(function(x){return x.icao===code;});
+    let h='<div class="card"><div class="rowhead"><h3>'+esc(code)+(ap?' · '+esc(ap.name):'')+'</h3><span class="spacer"></span><span class="muted" style="font-size:12px">更新：'+esc(d.updatedAt? new Date(d.updatedAt).toLocaleString():'--')+'</span></div>';
+    h+='<h4>ATIS 通播（字母 '+esc(d.atisLetter||'--')+'）</h4><div class="rawbox">'+esc(d.atisText||'--')+'</div>';
+    h+='<h4>METAR 实时报文</h4><div class="rawbox">'+esc(d.metarRaw||'--')+'</div>';
+    h+='<h4>TAF 预报报文</h4><div class="rawbox">'+esc(d.tafRaw||'暂无 TAF 数据')+'</div>';
+    if(d.pdcText) h+='<h4>PDC</h4><div class="rawbox">'+esc(d.pdcText)+'</div>';
+    h+='</div>';
+    box.innerHTML=h;
+  }catch(e){
+    box.innerHTML='<div class="card"><p class="muted">查询失败：'+esc(e.message||'请稍后重试')+'</p></div>';
+  }
+}
+_el('atisQuery').onclick=query;
+_el('atisIcao').addEventListener('keydown',function(e){ if(e.key==='Enter') query(); });
+</script>
+"""
+    return render(head + js, '终端服务')
+
+
+@app.route('/checklist')
+def checklist_page():
+    atis_fields = [
+        ('cl_atisAirport', '机场名称 / ICAO'),
+        ('cl_atisTemp', '温度'),
+        ('cl_atisHumidity', '湿度'),
+        ('cl_atisWind', '风速 / 风向'),
+        ('cl_atisVis', '能见度'),
+        ('cl_atisCloud', '云层'),
+    ]
+    pdc_fields = [
+        ('cl_pdcAirport', '机场名称'),
+        ('cl_pdcDep', '起飞机场'),
+        ('cl_pdcStand', '停机位'),
+        ('cl_pdcDest', '目的机场'),
+        ('cl_pdcRules', '飞行规则'),
+        ('cl_pdcLevel', '巡航高度层'),
+        ('cl_pdcRoute', '航路'),
+        ('cl_pdcSquawk', '应答机代码'),
+        ('cl_pdcInstr', '放行指令'),
+        ('cl_pdcWeight', '航空器重量'),
+        ('cl_pdcFuel', '燃油量'),
+        ('cl_pdcPax', '乘客数量'),
+    ]
+
+    def field(fid, label):
+        return ('<label>' + label + '<input class="clf" id="' + fid + '"></label>')
+
+    html = (
+        '<h2 class="pagetitle">ATIS &amp; PDC 清单</h2>'
+        '<p class="pagesub">航班准备清单工具 · 本地保存</p>'
+        '<div class="card"><div class="rowhead"><h3>ATIS 清单</h3><span class="spacer"></span>'
+        '<button class="btn small" id="clLoadAtis" type="button">从终端获取 ATIS</button></div>'
+        '<div class="form"><div class="row2">' + ''.join(field(*f) for f in atis_fields) + '</div>'
+        '<label>跑道状况<textarea class="clf" id="cl_atisRunway" rows="2" placeholder="如 18L 干跑道 / 18R 湿跑道"></textarea></label>'
+        '</div></div>'
+        '<div class="card"><div class="rowhead"><h3>PDC 放行清单</h3></div>'
+        '<div class="form"><div class="row2">' + ''.join(field(*f) for f in pdc_fields) + '</div></div></div>'
+        '<div class="card"><div class="rowhead">'
+        '<button class="btn" id="clSave" type="button">保存清单</button>'
+        '<button class="btn ghost" id="clClear" type="button">清空清单</button>'
+        '<span class="clmsg" id="clMsg"></span>'
+        '</div><p class="muted" style="font-size:12px;margin:10px 0 0">清单保存在本机浏览器，不会上传。</p></div>'
+        '<script>'
+    )
+    js = r"""
+(function(){
+  const KEY='chy_checklist_v1';
+  function _el(id){return document.getElementById(id);}
+  function msg(t){_el('clMsg').textContent=t;}
+  function collect(){const d={};document.querySelectorAll('.clf').forEach(function(el){d[el.id]=el.value;});return d;}
+  function load(){try{const d=JSON.parse(localStorage.getItem(KEY)||'{}');Object.keys(d).forEach(function(k){const el=_el(k); if(el) el.value=d[k]||'';});}catch(e){}}
+  _el('clSave').onclick=function(){localStorage.setItem(KEY,JSON.stringify(collect()));msg('已保存');};
+  _el('clClear').onclick=function(){if(confirm('确定清空清单？')){localStorage.removeItem(KEY);document.querySelectorAll('.clf').forEach(function(el){el.value='';});msg('已清空');}};
+  _el('clLoadAtis').onclick=async function(){
+    const code=(_el('cl_atisAirport').value||'').trim().toUpperCase();
+    if(!/^[A-Z0-9]{4}$/.test(code)){msg('请先在「机场名称 / ICAO」里填 4 位 ICAO 代码');return;}
+    msg('正在获取…');
+    try{
+      const r=await fetch('https://gzh.voidfly.cn/api/atis?icao='+encodeURIComponent(code));
+      const j=await r.json();
+      if(!j||!j.success) throw new Error('fail');
+      const d=j.data||{};
+      _el('cl_atisCloud').value=d.metarRaw||d.atisText||'';
+      msg('已获取 '+code+' 实时报文');
+    }catch(e){ msg('获取失败，请稍后重试'); }
+  };
+  load();
+})();
+</script>
+"""
+    return render(html + js, 'ATIS & PDC 清单')
+
+
+@app.route('/library')
+def library_page():
+    import json as _json
+    kb = _json.dumps(CHY_KNOWLEDGE, ensure_ascii=False)
+    html = (
+        '<h2 class="pagetitle">资料库</h2>'
+        '<p class="pagesub">飞行手册、航图与规章制度</p>'
+        '<div class="card"><div class="searchrow">'
+        '<input class="searchinput" id="libSearch" placeholder="搜索资料标题、分类或标签">'
+        '</div></div>'
+        '<div id="libList"></div>'
+        '<script>'
+    )
+    js = r"""
+const FALLBACK_KB = """ + kb + r""";
+let ARTICLES = FALLBACK_KB;
+function _el(id){return document.getElementById(id);}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function drawList(){
+  const q=(_el('libSearch').value||'').trim().toLowerCase();
+  const list=ARTICLES.filter(function(a){
+    if(!q) return true;
+    return [a.title,a.category,a.summary,a.intro,(a.tags||[]).join(' ')].some(function(v){return String(v||'').toLowerCase().includes(q);});
+  });
+  const box=_el('libList');
+  if(!list.length){ box.innerHTML='<div class="card"><p class="muted">'+(ARTICLES.length?'没有找到匹配的资料':'暂无资料内容')+'</p></div>'; return; }
+  box.innerHTML='<div class="grid3">'+list.map(function(a){
+    return '<div class="libcard" data-id="'+esc(a.id)+'"><div class="libtags">'+
+      (a.category?'<span class="libtag">'+esc(a.category)+'</span>':'')+
+      (a.publishDate?'<span class="libtag">'+esc(a.publishDate)+'</span>':'')+
+      '</div><h4>'+esc(a.title)+'</h4><p>'+esc(a.summary||a.intro||'')+'</p><div class="libtags">'+
+      (a.tags||[]).slice(0,4).map(function(t){return '<span class="libtag">'+esc(t)+'</span>';}).join('')+
+      '</div></div>';
+  }).join('')+'</div>';
+  box.querySelectorAll('.libcard').forEach(function(c){
+    c.onclick=function(){ openDetail(ARTICLES.find(function(x){return x.id===c.getAttribute('data-id');})); };
+  });
+}
+function openDetail(a){
+  if(!a) return;
+  let h='<div class="card"><div class="rowhead"><button class="btn small ghost" id="libBack" type="button">← 返回列表</button><span class="spacer"></span>';
+  if(a.publishDate) h+='<span class="muted" style="font-size:12px">'+esc(a.publishDate)+'</span>';
+  h+='</div><h3 style="margin-top:12px">'+esc(a.title)+'</h3>';
+  h+='<div class="libtags" style="margin:8px 0">'+
+    (a.category?'<span class="libtag">'+esc(a.category)+'</span>':'')+
+    (a.source?'<span class="libtag">'+esc(a.source)+'</span>':'')+
+    (a.tags||[]).map(function(t){return '<span class="libtag">'+esc(t)+'</span>';}).join('')+'</div>';
+  if(a.summary) h+='<p style="line-height:1.8">'+esc(a.summary)+'</p>';
+  if(a.intro && a.intro!==a.summary) h+='<p style="line-height:1.8">'+esc(a.intro)+'</p>';
+  (a.sections||[]).forEach(function(sec){
+    if(typeof sec==='string'){ h+='<p style="line-height:1.8">'+esc(sec)+'</p>'; return; }
+    const title=sec.heading||sec.title||'';
+    if(title) h+='<h4>'+esc(title)+'</h4>';
+    (sec.paragraphs||[]).forEach(function(p){
+      if(typeof p!=='string'){ h+='<p style="line-height:1.8">'+esc(JSON.stringify(p))+'</p>'; return; }
+      if(/^!\[.*\]\(.*\)$/.test(p.trim())) return;
+      h+='<p style="line-height:1.8">'+esc(p)+'</p>';
+    });
+  });
+  if(a.link) h+='<div style="margin-top:12px"><a class="btn small" href="'+esc(a.link)+'" target="_blank" rel="noopener">打开原文链接</a></div>';
+  h+='</div>';
+  const box=_el('libList');
+  box.innerHTML=h;
+  const back=_el('libBack'); if(back) back.onclick=drawList;
+  box.scrollIntoView({behavior:'smooth', block:'start'});
+}
+_el('libSearch').oninput=drawList;
+drawList();
+(async function(){
+  try{
+    const r=await fetch('https://gzh.voidfly.cn/api/knowledge');
+    const j=await r.json();
+    if(j && j.code===0 && j.data && Array.isArray(j.data.articles) && j.data.articles.length){
+      ARTICLES=j.data.articles; drawList();
+    }
+  }catch(e){}
+})();
+</script>
+"""
+    return render(html + js, '资料库')
+
+
+@app.route('/aircraft')
+def aircraft_page():
+    from html import escape as _esc
+    cards = []
+    for a in CHY_AIRCRAFT:
+        cards.append(
+            '<div class="accard"><h3>' + _esc(a.get('name', '')) + '</h3>'
+            '<div class="amfr">' + _esc(a.get('mfr', '')) + '</div>'
+            '<div class="spec"><span>载客：<b>' + _esc(a.get('cap', '')) + '</b></span><br>'
+            '<span>航程：<b>' + _esc(a.get('range', '')) + '</b></span><br>'
+            '<span>典型航线：<b>' + _esc(a.get('routes', '')) + '</b></span></div>'
+            '<p>' + _esc(a.get('desc', '')) + '</p></div>'
+        )
+    html = (
+        '<h2 class="pagetitle">机型大全</h2>'
+        '<p class="pagesub">常见民航客机参数速查 · 共 ' + str(len(CHY_AIRCRAFT)) + ' 款</p>'
+        '<div class="grid3">' + ''.join(cards) + '</div>'
+    )
+    return render(html, '机型大全')
+
+
 @app.route('/charts')
 def charts_page():
     import json as _json
     charts_json = _json.dumps(CHY_CHARTS)
     head = (
         '<h2 class="pagetitle">航图查看</h2>'
-        '<p class="muted" style="text-align:center">共 %d 张中国主要机场航图 · 数据来源 sim.voidfly.cn</p>' % len(CHY_CHARTS) +
+        '<p class="muted" style="text-align:center">共 %d 张中国主要机场航图</p>' % len(CHY_CHARTS) +
         '<div class="card">'
         '<input id="chartSearch" placeholder="搜索机场 ICAO，如 ZBAA" '
         'style="width:100%;padding:10px 12px;border:1px solid var(--input-border);border-radius:12px;font-size:14px">'
@@ -1064,6 +1403,8 @@ function drawViewer(){
   }
 }
 $("chartSearch").oninput = drawList;
+const preset = new URLSearchParams(location.search).get("code");
+if(preset && CHARTS.indexOf(preset) >= 0){ current = preset; }
 drawList(); drawViewer();
 </script>
 """
