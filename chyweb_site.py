@@ -1019,46 +1019,54 @@ def uploads_get(filename):
 @app.route('/charts')
 def charts_page():
     import json as _json
-    html = (
+    charts_json = _json.dumps(CHY_CHARTS)
+    head = (
         '<h2 class="pagetitle">航图查看</h2>'
-        '<p class="muted" style="text-align:center">共 %d 张中国主要机场航图 · 数据来源 sim.voidfly.cn</p>'
+        '<p class="muted" style="text-align:center">共 %d 张中国主要机场航图 · 数据来源 sim.voidfly.cn</p>' % len(CHY_CHARTS) +
         '<div class="card">'
         '<input id="chartSearch" placeholder="搜索机场 ICAO，如 ZBAA" '
-        'style="width:100%%;padding:10px 12px;border:1px solid var(--input-border);border-radius:12px;font-size:14px">'
+        'style="width:100%;padding:10px 12px;border:1px solid var(--input-border);border-radius:12px;font-size:14px">'
         '<div class="chart-list" id="chartList"></div>'
         '<div class="chart-viewer" id="chartViewer" style="display:none"></div>'
         '</div>'
         '<script>'
-        'const CHARTS = %s;'
-        'const $ = id => document.getElementById(id);'
-        'let current = "";'
-        'function drawList(){'
-        '  const q = ($("chartSearch").value||"").trim().toUpperCase();'
-        '  const list = CHARTS.filter(c => !q || c.includes(q));'
-        '  const box = $("chartList");'
-        '  if(current && !list.includes(current)) current="";'
-        '  if(!list.length){ box.innerHTML = "<span class=\"muted\">没有匹配的航图</span>"; return; }'
-        '  box.innerHTML = list.map(c => `<button class="chart-chip${current===c?" active":""}" data-code="${c}">${c}</button>`).join("");'
-        '  box.querySelectorAll(".chart-chip").forEach(b => b.onclick = () => { current = b.dataset.code; drawList(); drawViewer(); });'
-        '}'
-        'function drawViewer(){'
-        '  const v = $("chartViewer");'
-        '  if(!current){ v.style.display="none"; return; }'
-        '  const code = current; const src = "https://sim.voidfly.cn/hangtu/"+code+".jpg";'
-        '  v.style.display="block";'
-        '  v.innerHTML = `<div class="row"><strong>${code} 机场航图</strong><span class="spacer"></span>'
-        '    <a class="btn small" href="${src}" target="_blank" rel="noopener">新窗口打开原图</a></div>'
-        '    <img id="chartImage" src="${src}" alt="${code} 航图" loading="lazy">'
-        '    <div id="chartError" class="muted" style="display:none;padding:20px;text-align:center">'
-        '    图片加载失败：请稍后重试，或点击「新窗口打开原图」。</div>`;'
-        '  const img = $("chartImage");'
-        '  if(img) img.onerror = () => { img.style.display="none"; $("chartError").style.display="block"; };'
-        '}'
-        '$("chartSearch").oninput = drawList;'
-        'drawList(); drawViewer();'
-        '</script>'
-    ) % (len(CHY_CHARTS), _json.dumps(CHY_CHARTS))
-    return render(html, '航图查看')
+    )
+    js = """
+const CHARTS = """ + charts_json + """;
+const $ = id => document.getElementById(id);
+let current = "";
+function drawList(){
+  const q = ($("chartSearch").value||"").trim().toUpperCase();
+  const list = CHARTS.filter(c => !q || c.includes(q));
+  const box = $("chartList");
+  if(current && !list.includes(current)) current="";
+  if(!list.length){ box.innerHTML = '<span class="muted">没有匹配的航图</span>'; return; }
+  box.innerHTML = list.map(c => `<button class="chart-chip${current===c?" active":""}" data-code="${c}">${c}</button>`).join("");
+  box.querySelectorAll(".chart-chip").forEach(b => b.onclick = () => { current = b.dataset.code; drawList(); drawViewer(); });
+}
+function drawViewer(){
+  const v = $("chartViewer");
+  if(!current){ v.style.display="none"; return; }
+  const code = current; const src = "https://sim.voidfly.cn/hangtu/"+code+".jpg";
+  v.style.display="block";
+  v.innerHTML = `<div class="row"><strong>${code} 机场航图</strong><span class="spacer"></span>
+    <a class="btn small" href="${src}" target="_blank" rel="noopener">新窗口打开原图</a></div>
+    <div id="chartLoading" class="muted" style="padding:10px 0">航图加载中，图片较大请稍候…</div>
+    <img id="chartImage" src="${src}" alt="${code} 航图" loading="lazy" style="display:none">
+    <div id="chartError" class="muted" style="display:none;padding:20px;text-align:center">
+    图片加载失败：请稍后重试，或点击「新窗口打开原图」。</div>`;
+  const img = $("chartImage");
+  const loading = $("chartLoading");
+  if(img){
+    img.onload = () => { img.style.display="block"; if(loading) loading.style.display="none"; };
+    img.onerror = () => { img.style.display="none"; if(loading) loading.style.display="none"; $("chartError").style.display="block"; };
+  }
+}
+$("chartSearch").oninput = drawList;
+drawList(); drawViewer();
+</script>
+"""
+    return render(head + js, '航图查看')
 
 
 @app.route('/tasks', methods=['GET', 'POST'])
