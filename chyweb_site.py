@@ -473,49 +473,21 @@ BASE = """<!doctype html>
       <a href="/">主页</a>
       <a href="/members">成员</a>
       <a href="/fleet">机队规模</a>
-      <a href="/branches">分公司</a>
-      <a href="/partners">合作伙伴</a>
-      <a href="/cooperation">合作咨询</a>
       <a href="/bases">航司基地</a>
       <a href="/announcements">公告</a>
       <a href="/updates">游戏更新通知</a>
       <a href="/liveries">涂装展览</a>
       <a href="/routes">热门航线</a>
       <a href="/charts">航图查看</a>
-      <a href="/airports">机场快速查询</a>
-      <a href="/terminal">终端服务</a>
-      <a href="/checklist">ATIS &amp; PDC 清单</a>
-      <a href="/library">资料库</a>
-      <a href="/aircraft">机型大全</a>
-      <a href="/checkin">每日签到</a>
-      <a href="/daily">每日任务</a>
-      <a href="/shop">积分商城</a>
-      <a href="/activity">我的动态</a>
-      <a href="/certificate">飞行证书</a>
-      <a href="/apply">晋升申请</a>
-      <a href="/badges">成就徽章</a>
       <a href="/events">连飞活动</a>
       <a href="/forum">讨论区</a>
-      <a href="/polls">投票</a>
-      <a href="/dailyq">每日一题</a>
-      <a href="/weather">基地天气</a>
-      <a href="/search">站内搜索</a>
-      <a href="/tools">更多工具</a>
-      <a href="/changelog">更新日志</a>
-      <a href="/faq">常见问题</a>
-      <a href="/features">功能帮助</a>
-      <a href="/messages">私信{% if unread %} <span class="tag me">{{ unread }}</span>{% endif %}</a>
-      <a href="/notifications">通知{% if notif_unread %} <span class="tag admin">{{ notif_unread }}</span>{% endif %}</a>
+      <a href="/flights">飞行记录</a>
+      <a href="/tools">更多功能</a>
       {% if user and (user['is_admin'] or user['role'] in ('董事长', '副董事长')) %}<a href="/admin">管理后台</a>{% endif %}
       <a href="#" onclick="chyToggleTheme();return false"><span id="themeLabel">切换深色模式</span></a>
-      <a href="/tasks">执飞航线任务</a>
-      <a href="/help">帮助中心</a>
-      <a href="/about">关于</a>
-      <a href="/flights">飞行记录</a>
-      <a href="/ranking">时间排名</a>
-      <a href="/docs">资料文件</a>
-      <a href="https://www.ccflysim.cn" target="_blank" rel="noopener">🌐 垂天云总部官网</a>
       {% if user %}
+      <a href="/messages">私信{% if unread %} <span class="tag me">{{ unread }}</span>{% endif %}</a>
+      <a href="/notifications">通知{% if notif_unread %} <span class="tag admin">{{ notif_unread }}</span>{% endif %}</a>
       <a href="/profile">我的</a>
       <a class="menubtn" href="/logout">退出（{{ user.username }}）</a>
       {% else %}
@@ -1264,7 +1236,7 @@ def home():
 <a class="chip" href="/shop">积分商城</a>
 <a class="chip" href="/certificate">飞行证书</a>
 <a class="chip" href="/stats">数据统计</a>
-<a class="chip" href="/tools">更多工具</a>
+<a class="chip" href="/tools">更多功能</a>
 </div></div>
 <div class="card" style="margin-top:16px"><h3>今日飞行小知识</h3><p>{{ tip }}</p></div>{{ latest_html|safe }}
 <div class="card" style="margin-top:16px"><h3>基地实时天气</h3><div id="homeWx"><span class="muted">加载中…</span></div></div>
@@ -2724,88 +2696,122 @@ def change_password():
 # ==========================================================================
 @app.route('/tools')
 def tools_page():
-    cards = [
-        ('/flightplan', '飞行计划生成器', '选择起降机场与机型，自动算距离、预计时间与燃油，可复制保存'),
-        ('/fuelcalc', '燃油计算器', '按机型与航程估算航段油、备用油与总燃油'),
-        ('/windcalc', '风分量计算器', '计算跑道逆风/顺风/侧风分量，起飞落地前查一查'),
-        ('/units', '航空单位换算', '海里/公里、英尺/米、节/公里每小时、磅/公斤、温度与气压'),
-        ('/worldclock', '世界时钟', 'UTC 与北京、洛杉矶、纽约、东京、悉尼时间'),
-        ('/boardingpass', '电子登机牌', '生成一张可打印 / 截图的登机牌'),
-        ('/weather', '基地天气', '四个基地机场实时 METAR / TAF / ATIS'),
-        ('/randomroute', '随机航线推荐', '随机挑一条航线，看看距离和预计时间'),
-        ('/topdescent', '下降顶点计算器', '按 3:1 规则算下降顶点、下降率与时间'),
-        ('/densityalt', '密度高度计算器', '根据标高、气压、气温估算密度高度'),
-        ('/compare', '机型对比', '选两款机型对比参数'),
-        ('/metardec', 'METAR 解码器', '把 METAR 报文翻译成可读的气象字段'),
-        ('/eta', '预达时间 / 时区换算', '起降时间与飞行时长换算到达 UTC / 当地时间'),
-        ('/topclimb', '爬升顶点计算器', '估算爬升时间、距离与爬升梯度'),
-        ('/phrases', '陆空通话短语', '标准陆空对话教学（专业版）中英对照 + 常用短语速查'),
-        ('/quiz', '飞行知识问答', '做一做飞行知识小测验'),
-        ('/seatmap', '机型座位图', '常见客舱布局与座位示意'),
-        ('/glossary', '航空术语词典', '常用航空缩写和术语的中文解释'),
-        ('/numberread', '数字读法转换器', '把数字转成陆空通话读法（幺、拐、洞等）'),
-        ('/certificate', '飞行证书', '生成可打印的个人飞行证书'),
-        ('/stats', '数据统计', '全站成员、飞行、涂装等数据概览'),
-        ('/shop', '积分商城', '用积分兑换个性头衔'),
-        ('/daily', '每日任务', '每天完成小任务拿积分奖励'),
-        ('/privacy', '免责声明与隐私说明', '网站使用与数据说明'),
-        ('/partners', '合作伙伴', '合作伙伴与母公司 CTY，含 QQ 群'),
-        ('/branches', '分公司', '各地分公司与基地'),
-        ('/cooperation', '合作咨询', '提交合作意向'),
-        ('/sdt', '时间-速度-距离计算器', '已知两项求第三项'),
-        ('/turncalc', '转弯半径计算器', '转弯率与转弯半径'),
-        ('/glideslope', '下滑道下降率计算器', '3° 下滑道所需下降率'),
-        ('/windtriangle', '风三角形计算器', '修正角与地速'),
-        ('/flightno', '航班号生成器', '随机生成 CHY 航班号'),
-        ('/distance', '机场距离计算器', '任意两机场大圆距离'),
-        ('/tips', '飞行知识合集', '全部飞行小知识'),
-        ('/guide', '新手指南', '新人上手步骤'),
-        ('/org', '组织结构', '集团人员构成'),
-        ('/history', '航司大事记', '航司发展历程'),
-        ('/lucky', '每日抽奖', '每天抽一次积分'),
-        ('/exam', '晋升考试', '通过考试后可申请晋升'),
-        ('/sitemap', '站点地图', '全部页面一览'),
-        ('/feed', '公告 RSS', '公告与更新 RSS 订阅'),
-        ('/notifications', '通知中心', '站内通知'),
-        ('/following', '我的关注', '关注的成员'),
-        ('/favorites', '我的收藏', '收藏的涂装与讨论'),
-        ('/report', '举报内容', '举报违规内容'),
-        ('/features', '功能帮助', '本站全部功能使用说明'),
-        ('/polls', '站内投票', '成员投票'),
-        ('/dailyq', '每日一题', '每天一道飞行知识题'),
-        ('/invite', '邀请好友', '邀请码邀请注册'),
-        ('/monthly', '月度飞行报告', '本月飞行总结'),
-        ('/calendar', '飞行日历', '本月飞行日历'),
-        ('/card', '个人名片', '可打印的个人名片'),
-        ('/checklists', '标准检查单', '飞行检查单速查'),
-        ('/links', '资源导航', '常用模拟飞行资源'),
-        ('/cases', '航空安全案例', '模拟飞行安全案例'),
-        ('/today', '航空史上的今天', '每天一条航空史'),
-        ('/manual', '运行手册', '航司运行手册速览'),
-        ('/sun', '日出日落计算器', '按经纬度计算日出日落'),
-        ('/moon', '月相计算器', '当前月相与照亮比例'),
-        ('/metarbatch', '批量 METAR 解码', '一次解码多条报文'),
-        ('/tafdec', 'TAF 解码器', '解读机场天气预报'),
-        ('/runway', '跑道号与航向换算', '跑道编号 ↔ 磁航向'),
-        ('/magvar', '磁差换算', '真航向与磁航向换算'),
-        ('/mach', '马赫数换算', '马赫数与真空速'),
-        ('/challenge', '随机飞行挑战', '随机航线和条件挑战'),
-        ('/emergency', '应急程序速查', '常见紧急情况处置'),
-        ('/clouds', '云型与天气现象', '云型和 METAR 天气代码'),
-        ('/changelog', '更新日志', '网站功能更新记录'),
-        ('/faq', '常见问题', '使用中的常见问题解答'),
-        ('/charts', '航图查看', '76 个中国主要机场航图'),
-        ('/airports', '机场快速查询', '76 个机场资料，支持搜索筛选'),
-        ('/terminal', '终端服务', '输入 ICAO 查实时 ATIS / METAR / TAF'),
-        ('/checklist', 'ATIS & PDC 清单', '航班准备清单，可保存本机'),
-        ('/library', '资料库', '飞行安全与应急知识'),
-        ('/aircraft', '机型大全', '15 款常见客机参数'),
+    sections = [
+        ('个人中心', [
+            ('/profile', '个人中心', '资料、等级、积分和统计'),
+            ('/profile/edit', '编辑资料', '头像、签名、分公司、月度目标'),
+            ('/checkin', '每日签到', '每天签到拿积分，可补签昨天'),
+            ('/daily', '每日任务', '完成 3 项任务领 10 积分'),
+            ('/lucky', '每日抽奖', '每天抽一次 2~10 积分'),
+            ('/dailyq', '每日一题', '每天一道飞行知识题'),
+            ('/points', '积分明细', '积分流水、筛选和转赠'),
+            ('/shop', '积分商城', '用积分兑换头衔'),
+            ('/apply', '晋升申请', '申请职位晋升'),
+            ('/exam', '晋升考试', '答对 8/11 题可申请晋升'),
+            ('/certificate', '飞行证书', '可打印的飞行证书'),
+            ('/card', '个人名片', '可打印的飞行员名片'),
+            ('/monthly', '月度报告', '本月飞行总结'),
+            ('/calendar', '飞行日历', '本月哪些天飞了'),
+            ('/activity', '我的动态', '最近的飞行、帖子、涂装等'),
+            ('/badges', '成就徽章', '徽章与进度'),
+            ('/favorites', '我的收藏', '收藏的涂装和讨论'),
+            ('/following', '我的关注', '关注的成员'),
+            ('/activity/following', '关注动态', '关注成员的最近动态'),
+            ('/invite', '邀请好友', '邀请码注册，双方得积分'),
+            ('/profile/export', '导出个人数据', '下载个人数据 JSON'),
+        ]),
+        ('社区与活动', [
+            ('/forum', '讨论区', '发帖、回复、收藏讨论'),
+            ('/events', '连飞活动', '报名活动、活动日历、照片墙'),
+            ('/polls', '站内投票', '查看和参与投票'),
+            ('/tasks', '执飞航线任务', '确认呼号接任务'),
+            ('/search', '站内搜索', '搜公告、帖子、涂装、成员'),
+            ('/ranking', '时间排名', '飞行时间、积分、人气等多榜单'),
+            ('/messages', '私信', '成员间消息，可删除'),
+            ('/notifications', '通知中心', '点赞、评论、申请结果等通知'),
+            ('/report', '举报内容', '举报违规内容'),
+            ('/help', '帮助中心', '提交问题和反馈'),
+            ('/guide', '新手指南', '新人上手步骤'),
+        ]),
+        ('合作与集团', [
+            ('/branches', '分公司', '各分公司/基地和成员'),
+            ('/partners', '合作伙伴', '合作伙伴、官网链接和 QQ 群'),
+            ('/cooperation', '合作咨询', '提交合作意向'),
+            ('/org', '组织结构', '人员构成'),
+            ('/history', '航司大事记', '发展历程'),
+            ('/about', '关于', '航司简介和联系方式'),
+            ('/features', '功能帮助', '本站全部功能使用说明'),
+            ('/sitemap', '站点地图', '网站全部页面'),
+            ('https://www.ccflysim.cn', '垂天云总部官网', 'CTY 母公司官网'),
+        ]),
+        ('查询与资料', [
+            ('/airports', '机场快速查询', '76 个机场资料，收藏和笔记'),
+            ('/terminal', '终端服务', '输入 ICAO 查 ATIS/METAR/TAF'),
+            ('/checklist', 'ATIS & PDC 清单', '航班准备清单'),
+            ('/library', '资料库', '飞行安全与应急知识'),
+            ('/aircraft', '机型大全', '15 款常见客机参数'),
+            ('/charts', '航图查看', '76 个机场航图，可收藏'),
+            ('/docs', '资料文件', '规则和资料下载'),
+            ('/glossary', '航空词典', '常用航空术语'),
+            ('/numberread', '数字读法', '陆空通话数字读法'),
+            ('/phrases', '陆空通话短语', '标准陆空对话教学'),
+            ('/tips', '飞行知识合集', '全部飞行小知识'),
+            ('/stats', '数据统计', '全站数据概览'),
+            ('/changelog', '更新日志', '版本更新记录'),
+            ('/faq', '常见问题', '常见问答'),
+            ('/privacy', '免责声明与隐私说明', '数据与隐私说明'),
+            ('/feed', '公告 RSS', 'RSS 订阅公告与更新'),
+        ]),
+        ('飞行员工具', [
+            ('/flightplan', '飞行计划', '距离、时间和燃油计算，可分享/打印'),
+            ('/fuelcalc', '燃油计算', '航段油、备油与总燃油'),
+            ('/windcalc', '风分量', '顶风/顺风/侧风分量'),
+            ('/units', '单位换算', '海里/公里、英尺/米等'),
+            ('/worldclock', '世界时钟', '多城市当地时间'),
+            ('/boardingpass', '电子登机牌', '模拟登机牌'),
+            ('/weather', '基地天气', '四基地 METAR/TAF/ATIS'),
+            ('/randomroute', '随机航线', '随机推荐航线'),
+            ('/topdescent', '下降顶点', '按 3:1 规则计算'),
+            ('/densityalt', '密度高度', '标高、气压、温度估算'),
+            ('/compare', '机型对比', '并排比较机型'),
+            ('/metardec', 'METAR 解码', '单条报文解码'),
+            ('/metarbatch', '批量 METAR', '多行批量解码'),
+            ('/tafdec', 'TAF 解码', '解读天气预报'),
+            ('/eta', '预达时间', 'UTC/当地时间换算'),
+            ('/topclimb', '爬升顶点', '爬升时间与距离'),
+            ('/seatmap', '座位图', '7 种机型客舱布局'),
+            ('/quiz', '知识问答', '11 道飞行知识题'),
+            ('/checklists', '标准检查单', '各阶段检查单，可打印'),
+            ('/emergency', '应急程序', '紧急代码与处置'),
+            ('/clouds', '云型与天气现象', '云属与 METAR 代码'),
+            ('/sdt', '时间-速度-距离', '三项互算'),
+            ('/turncalc', '转弯半径', '转弯率与半径'),
+            ('/glideslope', '下滑道下降率', '3° 下滑道下降率'),
+            ('/windtriangle', '风三角形', '修正角与地速'),
+            ('/flightno', '航班号生成', '随机 CHY 航班号'),
+            ('/distance', '机场距离', '任意两机场大圆距离'),
+            ('/sun', '日出日落', '按经纬度日期计算'),
+            ('/moon', '月相', '当前月相和照亮比例'),
+            ('/runway', '跑道号与航向', '跑道号 ↔ 磁航向'),
+            ('/magvar', '磁差换算', '真/磁航向换算'),
+            ('/mach', '马赫数换算', '马赫数 ↔ 真空速'),
+            ('/challenge', '随机飞行挑战', '随机航线/机型/条件'),
+            ('/links', '资源导航', '常用第三方资源'),
+            ('/cases', '航空安全案例', '安全案例与经验'),
+            ('/today', '航空史上的今天', '每天一条航空史'),
+            ('/manual', '运行手册', '航司运行手册精简版'),
+        ]),
     ]
-    cards_html = ''.join('<a class="toolcard" href="%s"><b>%s</b><span>%s</span></a>' % c for c in cards)
-    html = ('<h2 class="pagetitle">飞行员工具</h2>'
-            '<p class="pagesub">航前准备 · 飞行计算 · 常用查询</p>'
-            '<div class="toolgrid">' + cards_html + '</div>')
-    return render(html, '飞行员工具')
+    parts = ['<h2 class="pagetitle">更多功能</h2>',
+             '<p class="pagesub">飞行员工具 · 个人中心 · 社区与帮助 · 全部入口</p>']
+    for name, cards in sections:
+        items = []
+        for url, title, desc in cards:
+            ext = ' target="_blank" rel="noopener"' if url.startswith('http') else ''
+            items.append('<a class="toolcard" href="%s"%s><b>%s</b><span>%s</span></a>'
+                         % (esc_html(url), ext, esc_html(title), esc_html(desc)))
+        parts.append('<div class="card"><h3>%s</h3><div class="toolgrid">%s</div></div>' % (esc_html(name), ''.join(items)))
+    return render(''.join(parts), '更多功能')
 
 
 @app.route('/checkin', methods=['GET', 'POST'])
