@@ -251,6 +251,7 @@ BASE = """<!doctype html>
       <span></span><span></span><span></span>
     </button>
     <nav class="menu" id="menu">
+      <button class="menuclose" type="button" onclick="document.getElementById('menu').classList.remove('open')" aria-label="收起菜单">▲ 收起</button>
       <a href="/">主页</a>
       <a href="/members">成员</a>
       <a href="/fleet">机队规模</a>
@@ -296,6 +297,18 @@ BASE = """<!doctype html>
   <div class="hqfoot">垂天云总部官网：<a href="https://www.ccflysim.cn" target="_blank" rel="noopener">www.ccflysim.cn</a></div>
   <div class="muted">虚拟航司 · 免责声明：本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</div>
 </div></footer>
+<script>
+(function(){
+  document.addEventListener('click', function(e){
+    var m=document.getElementById('menu');
+    if(!m || !m.classList.contains('open')) return;
+    if(m.contains(e.target)) return;
+    var h=e.target.closest ? e.target.closest('.ham') : null;
+    if(h) return;
+    m.classList.remove('open');
+  });
+})();
+</script>
 </body>
 </html>"""
 
@@ -353,6 +366,9 @@ main{flex:1}
 .menu a:hover{background:var(--surface);text-decoration:none}
 .menu .menubtn{background:var(--blue);color:#fff;text-align:center;margin-top:4px}
 .menu .menubtn.ghost{background:var(--surface);color:var(--text)}
+.menuclose{display:flex;align-items:center;justify-content:center;gap:6px;background:var(--surface);border:1px solid var(--border);
+ color:var(--text-2);border-radius:10px;padding:8px 12px;font-size:13px;font-family:inherit;cursor:pointer;margin-bottom:2px}
+.menuclose:hover{color:var(--text);background:#fff}
 
 /* 按钮 */
 .btn{display:inline-block;border:0;background:var(--blue);color:#fff;padding:10px 18px;border-radius:980px;
