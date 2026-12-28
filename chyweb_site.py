@@ -56,7 +56,8 @@ CREATE TABLE IF NOT EXISTS users (
     points INTEGER DEFAULT 0,
     nickname TEXT, bio TEXT, city TEXT, fav_aircraft TEXT,
     monthly_goal INTEGER DEFAULT 0, last_seen TEXT,
-    title TEXT, branch_id INTEGER, avatar TEXT, locked INTEGER DEFAULT 0
+    title TEXT, branch_id INTEGER, avatar TEXT, locked INTEGER DEFAULT 0,
+    signature TEXT, invite_code TEXT, invited_by INTEGER
 );
 CREATE TABLE IF NOT EXISTS companies (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -98,7 +99,7 @@ CREATE TABLE IF NOT EXISTS post_likes (
 CREATE TABLE IF NOT EXISTS liveries (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL, title TEXT,
-    image TEXT, description TEXT, created_at TEXT NOT NULL
+    image TEXT, description TEXT, created_at TEXT NOT NULL, aircraft TEXT
 );
 CREATE TABLE IF NOT EXISTS livery_likes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -147,7 +148,7 @@ CREATE TABLE IF NOT EXISTS event_signups (
 CREATE TABLE IF NOT EXISTS forum_threads (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
-    created_at TEXT NOT NULL, views INTEGER DEFAULT 0
+    created_at TEXT NOT NULL, views INTEGER DEFAULT 0, tag TEXT, pinned INTEGER DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS forum_replies (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -249,6 +250,35 @@ CREATE TABLE IF NOT EXISTS docs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT, filename TEXT, uploaded_by INTEGER, created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS profile_wall (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    target_id INTEGER NOT NULL, author_id INTEGER NOT NULL,
+    content TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS polls (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    question TEXT NOT NULL, options TEXT NOT NULL,
+    created_by INTEGER, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS poll_votes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    poll_id INTEGER NOT NULL, user_id INTEGER NOT NULL, choice INTEGER NOT NULL,
+    created_at TEXT NOT NULL, UNIQUE(poll_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS event_photos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id INTEGER NOT NULL, user_id INTEGER, image TEXT, caption TEXT, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS member_likes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    target_id INTEGER NOT NULL, liker_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL, UNIQUE(target_id, liker_id)
+);
+CREATE TABLE IF NOT EXISTS comment_likes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL, ref_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL, UNIQUE(kind, ref_id, user_id)
+);
 """
 
 
@@ -340,7 +370,8 @@ def init_db():
         db.execute('ALTER TABLE users ADD COLUMN points INTEGER DEFAULT 0')
     for col, decl in (('nickname', 'TEXT'), ('bio', 'TEXT'), ('city', 'TEXT'), ('fav_aircraft', 'TEXT'),
                       ('monthly_goal', 'INTEGER DEFAULT 0'), ('last_seen', 'TEXT'), ('title', 'TEXT'),
-                      ('branch_id', 'INTEGER'), ('avatar', 'TEXT'), ('locked', 'INTEGER DEFAULT 0')):
+                      ('branch_id', 'INTEGER'), ('avatar', 'TEXT'), ('locked', 'INTEGER DEFAULT 0'),
+                      ('signature', 'TEXT'), ('invite_code', 'TEXT'), ('invited_by', 'INTEGER')):
         if col not in cols:
             db.execute('ALTER TABLE users ADD COLUMN %s %s' % (col, decl))
     pcols = [r['name'] for r in db.execute('PRAGMA table_info(posts)').fetchall()]
@@ -350,6 +381,12 @@ def init_db():
     fcols = [r['name'] for r in db.execute('PRAGMA table_info(forum_threads)').fetchall()]
     if 'views' not in fcols:
         db.execute('ALTER TABLE forum_threads ADD COLUMN views INTEGER DEFAULT 0')
+    for col, decl in (('tag', 'TEXT'), ('pinned', 'INTEGER DEFAULT 0')):
+        if col not in fcols:
+            db.execute('ALTER TABLE forum_threads ADD COLUMN %s %s' % (col, decl))
+    lvcols = [r['name'] for r in db.execute('PRAGMA table_info(liveries)').fetchall()]
+    if 'aircraft' not in lvcols:
+        db.execute('ALTER TABLE liveries ADD COLUMN aircraft TEXT')
     hcols = [r['name'] for r in db.execute('PRAGMA table_info(helps)').fetchall()]
     if 'reply' not in hcols:
         db.execute('ALTER TABLE helps ADD COLUMN reply TEXT')
@@ -459,11 +496,14 @@ BASE = """<!doctype html>
       <a href="/badges">成就徽章</a>
       <a href="/events">连飞活动</a>
       <a href="/forum">讨论区</a>
+      <a href="/polls">投票</a>
+      <a href="/dailyq">每日一题</a>
       <a href="/weather">基地天气</a>
       <a href="/search">站内搜索</a>
       <a href="/tools">更多工具</a>
       <a href="/changelog">更新日志</a>
       <a href="/faq">常见问题</a>
+      <a href="/features">功能帮助</a>
       <a href="/messages">私信{% if unread %} <span class="tag me">{{ unread }}</span>{% endif %}</a>
       <a href="/notifications">通知{% if notif_unread %} <span class="tag admin">{{ notif_unread }}</span>{% endif %}</a>
       {% if user and (user['is_admin'] or user['role'] in ('董事长', '副董事长')) %}<a href="/admin">管理后台</a>{% endif %}
@@ -499,7 +539,7 @@ BASE = """<!doctype html>
   <div class="ctyfoot">本公司为 <b>CTY 垂天云集团</b> 旗下公司</div>
   <div class="hqfoot">垂天云总部官网：<a href="https://www.ccflysim.cn" target="_blank" rel="noopener">www.ccflysim.cn</a></div>
   <div class="muted">虚拟航司 · 免责声明：本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</div>
-  <div class="muted" style="margin-top:4px"><a href="/privacy">免责声明与隐私说明</a> · <a href="/glossary">航空词典</a> · <a href="/stats">数据统计</a> · <a href="/partners">合作伙伴</a> · <a href="/branches">分公司</a> · <a href="/cooperation">合作咨询</a> · <a href="/sitemap">站点地图</a></div>
+  <div class="muted" style="margin-top:4px"><a href="/features">功能帮助</a> · <a href="/privacy">免责声明与隐私说明</a> · <a href="/glossary">航空词典</a> · <a href="/stats">数据统计</a> · <a href="/partners">合作伙伴</a> · <a href="/branches">分公司</a> · <a href="/cooperation">合作咨询</a> · <a href="/sitemap">站点地图</a></div>
 </div></footer>
 <script>
 (function(){
@@ -1001,8 +1041,9 @@ def render_post_comments(p, cmts, u):
             else:
                 btn = ('<form method="post" action="/posts/%d/comment/%d/delete" style="display:inline">'
                        '<button class="btn small ghost" type="submit" title="删除评论">✕</button></form>' % (p['id'], c['id']))
-        parts.append('<div class="cmt"><b>%s</b>：%s<time>%s</time>%s</div>'
-                     % (esc_html(c['username'] or '—'), esc_html(c['content']), c['created_at'], btn))
+        parts.append('<div class="cmt"><b>%s</b>：%s<time>%s</time> %s%s</div>'
+                     % (esc_html(c['username'] or '—'), esc_html(c['content']), c['created_at'],
+                        comment_like_btn('post', c['id'], u, request.path), btn))
     return ''.join(parts)
 
 
@@ -1013,8 +1054,9 @@ def render_livery_comments(l, cmts, u):
         if u and (is_manager(u) or u['id'] == c['user_id']):
             btn = ('<form method="post" action="/liveries/%d/comment/%d/delete" style="display:inline">'
                    '<button class="btn small ghost" type="submit" title="删除评论">✕</button></form>' % (l['id'], c['id']))
-        parts.append('<div class="cmt"><b>%s</b>：%s<time>%s</time>%s</div>'
-                     % (esc_html(c['username'] or '—'), esc_html(c['content']), c['created_at'], btn))
+        parts.append('<div class="cmt"><b>%s</b>：%s<time>%s</time> %s%s</div>'
+                     % (esc_html(c['username'] or '—'), esc_html(c['content']), c['created_at'],
+                        comment_like_btn('livery', c['id'], u, request.path), btn))
     return ''.join(parts)
 
 
@@ -1044,6 +1086,37 @@ def avatar_html(row, size=60):
         return '<img class="avatarimg" style="width:%dpx;height:%dpx" src="/uploads/%s" alt="">' % (size, size, esc_html(av))
     name = (row['nickname'] or row['username']) if 'nickname' in row.keys() else (row['username'] or '')
     return '<div class="avatar">%s</div>' % esc_html(name[:1])
+
+
+def new_invite_code(db):
+    for _ in range(20):
+        code = 'CHY' + ''.join(random.choice(string.ascii_uppercase + string.digits) for _ in range(5))
+        if not db.execute('SELECT 1 FROM users WHERE invite_code=?', (code,)).fetchone():
+            return code
+    return 'CHY' + secrets.token_hex(3).upper()
+
+
+def ensure_invite_code(u):
+    if u['invite_code']:
+        return u['invite_code']
+    db = get_db()
+    code = new_invite_code(db)
+    db.execute('UPDATE users SET invite_code=? WHERE id=?', (code, u['id']))
+    db.commit()
+    return code
+
+
+def comment_like_btn(kind, cid, u, path):
+    db = get_db()
+    n = db.execute('SELECT COUNT(*) c FROM comment_likes WHERE kind=? AND ref_id=?', (kind, cid)).fetchone()['c']
+    if not u:
+        return '<span class="like">👍 %d</span>' % n
+    liked = db.execute('SELECT 1 FROM comment_likes WHERE kind=? AND ref_id=? AND user_id=?',
+                       (kind, cid, u['id'])).fetchone() is not None
+    return ('<form method="post" action="/comment/%s/%d/like" style="display:inline">'
+            '<input type="hidden" name="next" value="%s">'
+            '<button class="like%s" type="submit">👍 %d</button></form>'
+            % (kind, cid, esc_html(path), ' on' if liked else '', n))
 
 
 # ---------- 积分 / 等级 / 徽章 ----------
@@ -1156,6 +1229,7 @@ def home():
 <div class="hero-actions"><a class="btn big" href="/register">加入我们</a> <a class="btn big ghost" href="/routes">热门航线</a></div>
 </section>
 <div class="disclaimer"><b>免责声明：</b>本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益，仅用于模拟飞行交流。</div>
+<div class="card" style="text-align:center;margin-top:14px">本站目前共有 <b>200</b> 项功能 · <a href="/features"><b>功能帮助与使用说明 →</b></a></div>
 <section class="stats">
 <div class="card stat"><div class="num">{{ n_user }}</div><div class="lbl">成员</div></div>
 <div class="card stat"><div class="num">{{ n_task }}</div><div class="lbl">执飞任务</div></div>
@@ -1233,11 +1307,22 @@ def register():
         elif email and db.execute('SELECT 1 FROM users WHERE email=?', (email,)).fetchone():
             flash('邮箱已被注册', 'warn')
         else:
-            db.execute(
+            cur = db.execute(
                 'INSERT INTO users(username,email,password_hash,role,position,company_id,callsign,created_at,is_admin)'
                 ' VALUES(?,?,?,?,?,1,?,?,0)',
                 (username, email or (username.lower() + '@chy.local'),
                  hash_password(pw), '成员', position, username, now_str()))
+            new_id = cur.lastrowid
+            code = new_invite_code(db)
+            db.execute('UPDATE users SET invite_code=? WHERE id=?', (code, new_id))
+            invite = request.form.get('invite', '').strip().upper()
+            if invite:
+                inviter = db.execute('SELECT id,username FROM users WHERE invite_code=?', (invite,)).fetchone()
+                if inviter and inviter['id'] != new_id:
+                    db.execute('UPDATE users SET invited_by=? WHERE id=?', (inviter['id'], new_id))
+                    add_points(inviter['id'], 20, '邀请成员：' + username)
+                    add_points(new_id, 10, '接受邀请注册')
+                    notify(inviter['id'], '%s 通过你的邀请码注册了，你获得 20 积分' % username, '/invite')
             db.commit()
             flash('注册成功，已加入成员名单', 'ok')
             return redirect(url_for('login'))
@@ -1248,10 +1333,11 @@ def register():
 <label>呼号（登录名）<input name="username" required placeholder="CHY123" maxlength="10"></label>
 <label>邮箱（可选）<input type="email" name="email" placeholder="name@example.com"></label>
 <label>密码<input type="password" name="password" required minlength="6"></label>
+<label>邀请码（可选，填写后双方得积分）<input name="invite" maxlength="20" value="{{ invite }}"></label>
 <button class="btn full" type="submit">注册</button>
 </form>
 <p class="muted center">已有账号？<a href="/login">去登录</a></p>
-</div>''')
+</div>''', invite=request.args.get('invite', ''))
     return render(body, '注册', 'narrow')
 
 
@@ -1352,34 +1438,38 @@ def members_page():
         pts = int(r['points'] or 0)
         qattr = ' '.join([r['username'], r['role'], r['position'], level_info(pts)[0], r['company_name'] or ''])
         online = online_tag(r)
-        items.append('''<div class="task memrow" data-role="%s" data-q="%s" style="display:flex;justify-content:space-between;gap:10px;align-items:center">
+        brname = bmap.get(r['branch_id'] or 0) or ''
+        items.append('''<div class="task memrow" data-role="%s" data-branch="%s" data-q="%s" style="display:flex;justify-content:space-between;gap:10px;align-items:center">
 <div><b><a href="/member/%d">%s</a></b>%s%s<br><span class="muted">%s ｜ %s ｜ %s ｜ %s ｜ %d 分</span></div>
-<div class="actions">%s</div></div>''' % (r['role'], qattr, r['id'], r['username'], tags, online, r['position'], r['company_name'] or '—', bmap.get(r['branch_id'] or 0) or '—', level_info(pts)[0], pts, actions))
+<div class="actions">%s</div></div>''' % (r['role'], brname, qattr, r['id'], r['username'], tags, online, r['position'], r['company_name'] or '—', bmap.get(r['branch_id'] or 0) or '—', level_info(pts)[0], pts, actions))
     body = frag('''<h2 class="pagetitle">成员</h2>
 <p class="muted">全体成员按职位排列，董事长居首位。共 {{ n }} 人。</p>
 <div class="card"><div class="searchrow">
 <input class="searchinput" id="memSearch" placeholder="搜索呼号 / 职位 / 等级">
 <select class="searchinput" id="memRole" style="max-width:160px"><option value="">全部角色</option><option>董事长</option><option>副董事长</option><option>成员</option></select>
+<select class="searchinput" id="memBranch" style="max-width:170px"><option value="">全部分公司</option>{{ branch_opts|safe }}</select>
 </div></div>
 <div id="memList">{{ items|safe }}</div>
 {% if not user %}<p class="muted">登录后可查看管理操作</p>{% endif %}
 <script>
 (function(){
-  var s=document.getElementById('memSearch'), r=document.getElementById('memRole');
+  var s=document.getElementById('memSearch'), r=document.getElementById('memRole'), b=document.getElementById('memBranch');
   function f(){
-    var q=(s.value||'').toLowerCase(), role=r.value;
+    var q=(s.value||'').toLowerCase(), role=r.value, br=b.value;
     var els=document.querySelectorAll('#memList .memrow');
     for(var i=0;i<els.length;i++){
       var el=els[i];
       var hit=!role || el.getAttribute('data-role')===role;
+      if(br && el.getAttribute('data-branch')!==br) hit=false;
       if(q && (el.getAttribute('data-q')||'').toLowerCase().indexOf(q)<0) hit=false;
       el.style.display=hit?'':'none';
     }
   }
-  s.oninput=f; r.onchange=f;
+  s.oninput=f; r.onchange=f; b.onchange=f;
 })();
 </script>''',
-                n=len(rows), items=''.join(items))
+                n=len(rows), items=''.join(items),
+                branch_opts=''.join('<option value="%s">%s</option>' % (esc_html(x), esc_html(x)) for x in sorted(set(bmap.values()))))
     return render(body, '成员')
 
 
@@ -1651,28 +1741,52 @@ def liveries_page():
         os.makedirs(UPLOAD_DIR, exist_ok=True)
         name = '%d_%d%s' % (u['id'], int(time.time()), ext)
         f.save(os.path.join(UPLOAD_DIR, name))
-        db.execute('INSERT INTO liveries(user_id,title,image,description,created_at) VALUES(?,?,?,?,?)',
-                   (u['id'], title or '涂装作品', name, desc, now_str()))
+        lac0 = request.form.get('aircraft', '').strip()[:30]
+        db.execute('INSERT INTO liveries(user_id,title,image,description,aircraft,created_at) VALUES(?,?,?,?,?,?)',
+                   (u['id'], title or '涂装作品', name, desc, lac0, now_str()))
         add_points(u['id'], 10, '发布涂装')
         db.commit()
         flash('涂装已发布，获得 10 积分', 'ok')
         return redirect(url_for('liveries_page'))
     fav_only = request.args.get('fav') == '1' and u
     sort = request.args.get('sort', '')
+    lq = request.args.get('q', '').strip()
+    lac = request.args.get('ac', '').strip()
+    lwhere = ''
+    largs = []
+    if lq:
+        lwhere += ' AND (l.title LIKE ? OR l.description LIKE ? OR u.username LIKE ?)'
+        largs += ['%' + lq + '%', '%' + lq + '%', '%' + lq + '%']
+    if lac:
+        lwhere += ' AND l.aircraft = ?'
+        largs.append(lac)
     if sort == 'likes':
         rows = db.execute('SELECT l.*, u.username, u.id AS user_id, (SELECT COUNT(*) FROM livery_likes k WHERE k.livery_id=l.id) AS lk'
-                          ' FROM liveries l LEFT JOIN users u ON u.id=l.user_id ORDER BY lk DESC, l.id DESC').fetchall()
+                          ' FROM liveries l LEFT JOIN users u ON u.id=l.user_id WHERE 1=1' + lwhere +
+                          ' ORDER BY lk DESC, l.id DESC', largs).fetchall()
     else:
-        rows = db.execute('SELECT l.*, u.username, u.id AS user_id FROM liveries l LEFT JOIN users u ON u.id=l.user_id'
-                          ' ORDER BY l.id DESC').fetchall()
+        rows = db.execute('SELECT l.*, u.username, u.id AS user_id FROM liveries l LEFT JOIN users u ON u.id=l.user_id WHERE 1=1'
+                          + lwhere + ' ORDER BY l.id DESC', largs).fetchall()
     if fav_only:
         rows = [r for r in rows if db.execute('SELECT 1 FROM livery_favorites WHERE livery_id=? AND user_id=?',
                                               (r['id'], u['id'])).fetchone()]
     favchip = ('<a class="chip%s" href="/liveries?fav=1">我的收藏</a>' % (' on' if fav_only else '')) if u else ''
-    sortbar = ('<div class="chips" style="justify-content:center;margin-bottom:14px">'
-               '<a class="chip%s" href="/liveries">最新</a>'
-               '<a class="chip%s" href="/liveries?sort=likes">最热</a>%s</div>'
-               % (' on' if sort != 'likes' and not fav_only else '', ' on' if sort == 'likes' and not fav_only else '', favchip))
+    acchips = ''.join('<a class="chip%s" href="/liveries?ac=%s">%s</a>' % (' on' if lac == a else '', a, a)
+                      for a in ('A320', 'A330', 'A350-1000', 'B737-800', 'B777', 'B787-10', 'B787-9'))
+    sortbar = ('<div class="card"><form method="get" class="rowhead" style="gap:8px">'
+               '<input class="searchinput" name="q" value="%s" placeholder="搜索涂装标题 / 说明 / 作者">'
+               '%s<button class="btn small" type="submit">搜索</button></form>'
+               '<div class="chips" style="justify-content:center;margin-top:10px">'
+               '<a class="chip%s" href="/liveries%s">最新</a>'
+               '<a class="chip%s" href="/liveries?sort=likes%s">最热</a>%s</div>'
+               '<div class="chips" style="justify-content:center;margin-top:8px">%s'
+               '<a class="chip%s" href="/liveries%s">全部机型</a></div></div>'
+               % (esc_html(lq),
+                  ('<input type="hidden" name="sort" value="likes">' if sort == 'likes' else '') + ('<input type="hidden" name="ac" value="%s">' % esc_html(lac) if lac else ''),
+                  ' on' if sort != 'likes' and not fav_only else '', ('?q=' + esc_html(lq) if lq else ''),
+                  ' on' if sort == 'likes' and not fav_only else '', ('&q=' + esc_html(lq) if lq else ''),
+                  favchip, acchips, ' on' if not lac else '',
+                  ('?q=' + esc_html(lq) if lq else '')))
     cards = []
     for l in rows:
         likes = db.execute('SELECT COUNT(*) c FROM livery_likes WHERE livery_id=?', (l['id'],)).fetchone()['c']
@@ -1703,16 +1817,20 @@ def liveries_page():
                     '<input name="content" placeholder="评论…" required>'
                     '<button class="btn small" type="submit">评论</button></form>' % l['id'])
         cards.append('''<div class="card livery"><img class="zoomable" src="/uploads/%s">
-<h3>%s</h3><div class="postmeta">作者 <a href="/member/%s">%s</a> · %s</div><div>%s</div>
+<h3>%s %s</h3><div class="postmeta">作者 <a href="/member/%s">%s</a> · %s</div><div>%s</div>
 <div class="actions">%s</div><div class="comments">%s%s</div>
 <div class="muted" style="font-size:12px;margin-top:6px"><a href="/report?kind=livery&id=%d">举报</a></div></div>''' % (
-            l['image'], l['title'], l['user_id'] or 0, l['username'] or '—', l['created_at'], l['description'] or '',
+            l['image'], l['title'], ('<span class="tag me">%s</span>' % esc_html(l['aircraft'])) if l['aircraft'] else '',
+            l['user_id'] or 0, l['username'] or '—', l['created_at'], l['description'] or '',
             actions, chtml or '<div class="muted">暂无评论</div>', form, l['id']))
     upload = ''
     if u:
         upload = ('<form class="card form" method="post" enctype="multipart/form-data">'
                   '<h3>上传我的涂装</h3><label>照片<input type="file" name="image" accept="image/*" required></label>'
                   '<label>标题<input name="title" placeholder="如 大兴涂装 A320"></label>'
+                  '<label>机型<select name="aircraft"><option value="">（不限）</option>'
+                  '<option>A320</option><option>A330</option><option>A350-1000</option><option>B737-800</option>'
+                  '<option>B777</option><option>B787-10</option><option>B787-9</option></select></label>'
                   '<label>说明<input name="description"></label>'
                   '<button class="btn" type="submit">发布</button></form>')
     html = '<h2 class="pagetitle">涂装展览</h2>%s%s<div class="grid3">%s</div>' % (
@@ -1796,15 +1914,22 @@ function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return
     if(a.iata) h+='<span class="code">'+esc(a.iata)+'</span>';
     h+='<span class="spacer"></span>';
     if(has) h+='<a class="btn small" href="/charts?code='+encodeURIComponent(a.icao)+'">查看航图</a>';
+    h+='<button class="btn small ghost" id="apFav" type="button">☆ 收藏机场</button>';
     h+='<button class="btn small ghost" id="apClose" type="button">关闭</button></div>';
     h+='<div class="kvgrid" style="margin-top:12px">';
     const rows=[['机场名称',a.name],['ICAO 代码',a.icao],['IATA 代码',a.iata||'--'],['机场等级',a.level||'--'],['所属大区',a.region||'--'],['省 / 直辖市',a.province||'--'],['城市',a.city||'--'],['标高',(a.elevation!=null? a.elevation+' ft':'--')],['纬度',(a.lat!=null? Number(a.lat).toFixed(4):'--')],['经度',(a.lon!=null? Number(a.lon).toFixed(4):'--')]];
     rows.forEach(function(r){ h+='<div class="kv"><span>'+esc(r[0])+'</span><b>'+esc(r[1])+'</b></div>'; });
-    h+='</div></div>';
+    h+='</div><label style="display:block;margin-top:12px;font-size:13px">机场笔记（保存在本机浏览器）<textarea id="apNote" rows="3" style="width:100%;margin-top:6px;padding:8px 10px;border:1px solid var(--input-border);border-radius:10px;font-family:inherit;font-size:13px;background:transparent;color:var(--text)"></textarea></label>';
+    h+='</div>';
     const d=_el('apDetail');
     d.innerHTML=h;
     d.scrollIntoView({behavior:'smooth', block:'start'});
     const c=_el('apClose'); if(c) c.onclick=function(){ d.innerHTML=''; };
+    try{ var NF=JSON.parse(localStorage.getItem('chy_ap_notes')||'{}'); _el('apNote').value=NF[a.icao]||''; }catch(e){}
+    _el('apNote').oninput=function(){ try{ var NF=JSON.parse(localStorage.getItem('chy_ap_notes')||'{}'); NF[a.icao]=this.value; localStorage.setItem('chy_ap_notes',JSON.stringify(NF)); }catch(e){} };
+    _el('apFav').onclick=function(){ var L=[]; try{L=JSON.parse(localStorage.getItem('chy_ap_fav')||'[]');}catch(e){}
+      if(L.indexOf(a.icao)<0){L.push(a.icao); try{localStorage.setItem('chy_ap_fav',JSON.stringify(L));}catch(e){} alert('已收藏机场：'+a.icao+' '+a.name);}
+      else {L=L.filter(x=>x!==a.icao); try{localStorage.setItem('chy_ap_fav',JSON.stringify(L));}catch(e){} alert('已取消收藏：'+a.icao);} };
   }
   function draw(){
     const q=(_el('apSearch').value||'').trim().toLowerCase();
@@ -2072,6 +2197,7 @@ def charts_page():
         'style="width:100%;padding:10px 12px;border:1px solid var(--input-border);border-radius:12px;font-size:14px">'
         '<div class="chart-list" id="chartList"></div>'
         '<div class="chips" id="chartHistory" style="margin-top:8px"></div>'
+        '<div class="chips" id="chartFav" style="margin-top:8px"></div>'
         '<div class="chart-viewer" id="chartViewer" style="display:none"></div>'
         '</div>'
         '<script>'
@@ -2095,7 +2221,8 @@ function drawViewer(){
   const code = current; const src = "https://sim.voidfly.cn/hangtu/"+code+".jpg";
   try { var H = JSON.parse(localStorage.getItem('chy_chart_hist') || '[]'); H = H.filter(c => c !== code); H.unshift(code); H = H.slice(0, 8); localStorage.setItem('chy_chart_hist', JSON.stringify(H)); } catch(e) {}
   v.style.display="block";
-  v.innerHTML = `<div class="row"><strong>${code} 机场航图</strong><span class="spacer"></span>
+      v.innerHTML = `<div class="row"><strong>${code} 机场航图</strong><span class="spacer"></span>
+    <button class="btn small ghost" id="chartFavBtn" type="button">☆ 收藏</button>
     <a class="btn small" href="${src}" target="_blank" rel="noopener">新窗口打开原图</a></div>
     <div id="chartLoading" class="muted" style="padding:10px 0">航图加载中，图片较大请稍候…</div>
     <img id="chartImage" src="${src}" alt="${code} 航图" loading="lazy" style="display:none">
@@ -2107,6 +2234,20 @@ function drawViewer(){
     img.onload = () => { img.style.display="block"; if(loading) loading.style.display="none"; };
     img.onerror = () => { img.style.display="none"; if(loading) loading.style.display="none"; $("chartError").style.display="block"; };
   }
+  const fb=$("chartFavBtn"); if(fb) fb.onclick=function(){
+    var F=[]; try{F=JSON.parse(localStorage.getItem("chy_chart_fav")||"[]");}catch(e){}
+    if(F.indexOf(code)<0){F.unshift(code); try{localStorage.setItem("chy_chart_fav",JSON.stringify(F.slice(0,12)));}catch(e){} alert("已收藏航图："+code);}
+    else {F=F.filter(x=>x!==code); try{localStorage.setItem("chy_chart_fav",JSON.stringify(F));}catch(e){} alert("已取消收藏："+code);}
+    renderFavChart();
+  };
+}
+function renderFavChart(){
+  try{
+    var F=JSON.parse(localStorage.getItem("chy_chart_fav")||"[]"), el=$("chartFav");
+    if(!el) return;
+    el.innerHTML=F.length?'<span class="muted" style="font-size:12px">收藏航图：</span>'+F.map(c=>'<button class="chart-chip" data-f="'+c+'">'+c+'</button>').join(''):'<span class="muted" style="font-size:12px">还没有收藏航图，点击航图右上角收藏</span>';
+    el.querySelectorAll("[data-f]").forEach(b=>{b.onclick=()=>{current=b.getAttribute("data-f"); drawList(); drawViewer();};});
+  }catch(e){}
 }
 function renderHist(){
   try {
@@ -2119,7 +2260,7 @@ function renderHist(){
 $("chartSearch").oninput = drawList;
 const preset = new URLSearchParams(location.search).get("code");
 if(preset && CHARTS.indexOf(preset) >= 0){ current = preset; }
-renderHist(); drawList(); drawViewer();
+renderHist(); renderFavChart(); drawList(); drawViewer();
 </script>
 """
     return render(head + js, '航图查看')
@@ -2255,7 +2396,7 @@ def help_page():
 def about_page():
     html = '''<h2 class="pagetitle">关于 CHY国际航空集团</h2>
 <div class="card"><h3>集团简介</h3><p>CHY国际航空集团（CHY International Airlines Group）是 <b>CTY 垂天云集团</b> 旗下公司，面向 RFS（Real Flight Simulator）的虚拟航司与连飞组织，主基地武汉天河机场（ZHHH），副基地成都双流机场（ZUUU），另有厦门高崎（ZSAM）、成都天府（ZUTF）基地。</p>
-<p class="muted">本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</p></div>
+<p class="muted">本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</p><p class="muted">本站目前共有 <b>200</b> 项功能 · <a href="/features">查看功能帮助</a></p></div>
 <div class="two-col"><div class="card"><h3>联系我们</h3><ul class="kv">
 <li><span>QQ群</span><b>468838846</b></li><li><span>QQ群</span><b>721101069</b></li>
 <li><span>技术对接</span><b>CHY9921</b></li></ul></div>
@@ -2289,13 +2430,20 @@ def flights_page():
             db.commit()
             flash('飞行记录已保存，获得 %d 积分' % (5 + (mins // 30) * 2), 'ok')
             return redirect(url_for('flights_page'))
-    rows = db.execute('SELECT * FROM flights WHERE user_id=? ORDER BY flight_date DESC, id DESC',
-                      (u['id'],)).fetchall()
+    q = request.args.get('q', '').strip()
+    if q:
+        rows = db.execute('SELECT * FROM flights WHERE user_id=? AND (route LIKE ? OR aircraft LIKE ? OR remark LIKE ? OR flight_date LIKE ?)'
+                          ' ORDER BY flight_date DESC, id DESC',
+                          (u['id'], '%' + q + '%', '%' + q + '%', '%' + q + '%', '%' + q + '%')).fetchall()
+    else:
+        rows = db.execute('SELECT * FROM flights WHERE user_id=? ORDER BY flight_date DESC, id DESC',
+                          (u['id'],)).fetchall()
     total = sum(r['duration_min'] for r in rows)
     trs = ''.join('<tr><td>%s</td><td><span class="code">%s</span></td><td>%s</td><td>%d</td><td>%s</td>'
-                  '<td><form method="post" action="/flights/%d/delete" style="display:inline" onsubmit="return confirm(\'删除这条飞行记录？积分会相应扣回\')">'
+                  '<td class="no-print"><a class="btn small ghost" href="/flights/%d/edit">编辑</a> '
+                  '<form method="post" action="/flights/%d/delete" style="display:inline" onsubmit="return confirm(\'删除这条飞行记录？积分会相应扣回\')">'
                   '<button class="btn small ghost" type="submit">删除</button></form></td></tr>'
-                  % (r['flight_date'], r['route'], r['aircraft'] or '—', r['duration_min'], r['remark'] or '', r['id'])
+                  % (r['flight_date'], r['route'], r['aircraft'] or '—', r['duration_min'], r['remark'] or '', r['id'], r['id'])
                   for r in rows) or '<tr><td colspan="6" class="muted">还没有飞行记录</td></tr>'
     html = '''<h2 class="pagetitle">我的飞行记录</h2>
 <div class="two-col"><form class="card form no-print" method="post"><h3>提交飞行记录</h3>
@@ -2306,8 +2454,8 @@ def flights_page():
 <label>备注<input name="remark"></label><button class="btn" type="submit">保存记录</button></form>
 <div class="card"><h3>统计</h3><div class="num" style="font-size:30px;font-weight:800;color:var(--accent)">%d</div>
 <div class="muted">累计飞行分钟（%d 条记录）</div><a class="more" href="/ranking">查看排名 →</a> <button class="btn small ghost no-print" type="button" onclick="window.print()">打印</button></div></div>
-<div class="card"><h3>历史记录</h3><table class="tbl"><thead><tr><th>日期</th><th>航线</th><th>机型</th><th>分钟</th><th>备注</th><th>操作</th></tr></thead>
-<tbody>%s</tbody></table></div>''' % (total, len(rows), trs)
+<div class="card"><h3>历史记录</h3><form method="get" class="rowhead no-print" style="gap:8px;margin-bottom:10px"><input class="searchinput" name="q" value="%s" placeholder="搜索航线 / 机型 / 备注 / 日期"><button class="btn small" type="submit">筛选</button></form><table class="tbl"><thead><tr><th>日期</th><th>航线</th><th>机型</th><th>分钟</th><th>备注</th><th>操作</th></tr></thead>
+<tbody>%s</tbody></table></div>''' % (total, len(rows), esc_html(q), trs)
     return render(html, '飞行记录')
 
 
@@ -2316,7 +2464,7 @@ def ranking_page():
     db = get_db()
     tab = request.args.get('tab', 'time')
     tabs = [('time', '飞行时间'), ('points', '积分'), ('flights', '飞行次数'),
-            ('checkin', '签到天数'), ('tasks', '任务确认'), ('liveries', '涂装热榜')]
+            ('checkin', '签到天数'), ('tasks', '任务确认'), ('liveries', '涂装热榜'), ('follows', '人气榜')]
     tabbar = '<div class="chips" style="justify-content:center;margin-bottom:14px">' + ''.join(
         '<a class="chip%s" href="/ranking?tab=%s">%s</a>' % (' on' if t == tab else '', t, label)
         for t, label in tabs) + '</div>'
@@ -2356,6 +2504,15 @@ def ranking_page():
                        % (i, esc_html(r['title'] or '涂装作品'), esc_html(r['username'] or '—'), r['lk'])
                        for i, r in enumerate(rows, 1))
         colspan = 4
+    elif tab == 'follows':
+        rows = db.execute("SELECT u.id, u.username, u.role, (SELECT COUNT(*) FROM follows f WHERE f.followee_id=u.id) AS v,"
+                          " (SELECT COUNT(*) FROM member_likes m WHERE m.target_id=u.id) AS likes FROM users u"
+                          " ORDER BY v DESC, likes DESC, u.id LIMIT 50").fetchall()
+        head = ['名次', '成员', '角色', '粉丝', '获赞']
+        body = ''.join('<tr><td><b>%d</b></td><td><a href="/member/%d"><b>%s</b></a></td><td>%s</td><td><b>%d</b></td><td>%d</td></tr>'
+                       % (i, r['id'], esc_html(r['username']), esc_html(r['role']), r['v'], r['likes'])
+                       for i, r in enumerate(rows, 1))
+        colspan = 5
     else:
         rows = db.execute("SELECT u.username, u.callsign, u.role, COALESCE(SUM(f.duration_min),0) minutes,"
                           " COUNT(f.id) flights FROM users u LEFT JOIN flights f ON f.user_id=u.id"
@@ -2489,6 +2646,8 @@ def profile_page():
     title_html = (' <span class="tag title">%s</span>' % esc_html(u['title'])) if u['title'] else ''
     avhtml = avatar_html(u)
     bio_line = ('<p>%s</p>' % esc_html(u['bio'])) if u['bio'] else ''
+    if u['signature']:
+        bio_line += '<p class="muted" style="font-size:13px">签名：%s</p>' % esc_html(u['signature'])
     extra = []
     if u['city']:
         extra.append('城市：' + esc_html(u['city']))
@@ -2514,7 +2673,8 @@ def profile_page():
             '<a class="chip" href="/checkin">每日签到</a><a class="chip" href="/points">积分明细</a><a class="chip" href="/daily">每日任务</a><a class="chip" href="/shop">积分商城</a><a class="chip" href="/certificate">飞行证书</a>'
             '<a class="chip" href="/apply">晋升申请</a><a class="chip" href="/activity">我的动态</a>'
             '<a class="chip" href="/badges">成就徽章</a><a class="chip" href="/flightplan">飞行计划</a>'
-            '<a class="chip" href="/flights/export">导出飞行日志 CSV</a><a class="chip" href="/messages">私信</a><a class="chip" href="/favorites">我的收藏</a><a class="chip" href="/following">我的关注</a><a class="chip" href="/profile/export">导出个人数据</a></div></div>'
+            '<a class="chip" href="/flights/export">导出飞行日志 CSV</a><a class="chip" href="/messages">私信</a><a class="chip" href="/favorites">我的收藏</a><a class="chip" href="/following">我的关注</a><a class="chip" href="/profile/export">导出个人数据</a>'
+            '<a class="chip" href="/invite">邀请好友</a><a class="chip" href="/monthly">月度报告</a><a class="chip" href="/calendar">飞行日历</a><a class="chip" href="/card">个人名片</a></div></div>'
             '<div class="card"><h3>近 6 个月飞行分钟</h3>%s</div>%s%s%s%s'
             '<div class="card"><h3>成就徽章（%d/%d）</h3><div class="badgegrid">%s</div>'
             '<div style="margin-top:10px"><a class="btn small ghost" href="/badges">查看全部徽章 →</a></div></div>'
@@ -2610,6 +2770,28 @@ def tools_page():
         ('/following', '我的关注', '关注的成员'),
         ('/favorites', '我的收藏', '收藏的涂装与讨论'),
         ('/report', '举报内容', '举报违规内容'),
+        ('/features', '功能帮助', '本站全部功能使用说明'),
+        ('/polls', '站内投票', '成员投票'),
+        ('/dailyq', '每日一题', '每天一道飞行知识题'),
+        ('/invite', '邀请好友', '邀请码邀请注册'),
+        ('/monthly', '月度飞行报告', '本月飞行总结'),
+        ('/calendar', '飞行日历', '本月飞行日历'),
+        ('/card', '个人名片', '可打印的个人名片'),
+        ('/checklists', '标准检查单', '飞行检查单速查'),
+        ('/links', '资源导航', '常用模拟飞行资源'),
+        ('/cases', '航空安全案例', '模拟飞行安全案例'),
+        ('/today', '航空史上的今天', '每天一条航空史'),
+        ('/manual', '运行手册', '航司运行手册速览'),
+        ('/sun', '日出日落计算器', '按经纬度计算日出日落'),
+        ('/moon', '月相计算器', '当前月相与照亮比例'),
+        ('/metarbatch', '批量 METAR 解码', '一次解码多条报文'),
+        ('/tafdec', 'TAF 解码器', '解读机场天气预报'),
+        ('/runway', '跑道号与航向换算', '跑道编号 ↔ 磁航向'),
+        ('/magvar', '磁差换算', '真航向与磁航向换算'),
+        ('/mach', '马赫数换算', '马赫数与真空速'),
+        ('/challenge', '随机飞行挑战', '随机航线和条件挑战'),
+        ('/emergency', '应急程序速查', '常见紧急情况处置'),
+        ('/clouds', '云型与天气现象', '云型和 METAR 天气代码'),
         ('/changelog', '更新日志', '网站功能更新记录'),
         ('/faq', '常见问题', '使用中的常见问题解答'),
         ('/charts', '航图查看', '76 个中国主要机场航图'),
@@ -2720,7 +2902,8 @@ def flightplan_page():
         '<div class="actions"><button class="btn" id="fpCalc" type="button">计算飞行计划</button>'
         '<button class="btn ghost" id="fpCopy" type="button">复制计划</button>'
         '<button class="btn ghost" id="fpSave" type="button">保存到本机</button>'
-        '<button class="btn ghost" id="fpShare" type="button">复制分享链接</button></div></div>'
+        '<button class="btn ghost" id="fpShare" type="button">复制分享链接</button>'
+        '<button class="btn ghost no-print" type="button" onclick="window.print()">打印飞行计划</button></div></div>'
         '<div id="fpResult"></div>'
         '<div class="card"><div class="rowhead"><h3>我保存的飞行计划</h3></div><div id="fpList"></div></div>'
         '<script>'
@@ -3066,9 +3249,9 @@ draw();
         et = (e['event_time'] or '').replace('T', ' ')
         html += ('<div class="task"><h3>%s</h3>'
                  '<div class="muted">活动时间：%s ｜ 航线：%s ｜ 发布人：%s</div><p>%s</p>'
-                 '<div class="claims">已报名（%d）：%s</div><div class="actions">%s</div></div>'
+                 '<div class="claims">已报名（%d）：%s</div><div class="actions"><a class="btn small ghost" href="/events/%d">详情 / 照片墙</a> %s</div></div>'
                  % (e['title'], et, e['route'] or '—', e['username'] or '—', e['description'] or '',
-                    len(signups), names or '暂无', btn))
+                    len(signups), names or '暂无', e['id'], btn))
     if not rows:
         html += '<p class="empty">暂无活动</p>'
     return render(html, '连飞活动')
@@ -3107,8 +3290,9 @@ def forum_page():
         title = request.form.get('title', '').strip()
         body = request.form.get('body', '').strip()
         if title and body:
-            db.execute('INSERT INTO forum_threads(user_id,title,body,created_at) VALUES(?,?,?,?)',
-                       (u['id'], title, body, now_str()))
+            tag = request.form.get('tag', '').strip()[:20] or '交流'
+            db.execute('INSERT INTO forum_threads(user_id,title,body,created_at,tag) VALUES(?,?,?,?,?)',
+                       (u['id'], title, body, now_str(), tag))
             add_points(u['id'], 2, '发布讨论')
             db.commit()
             flash('讨论已发布，获得 2 积分', 'ok')
@@ -3117,31 +3301,51 @@ def forum_page():
         return redirect(url_for('forum_page'))
     q = request.args.get('q', '').strip()
     sort = request.args.get('sort', 'new')
+    tagf = request.args.get('tag', '').strip()
     order = {'hot': 'likes DESC, t.id DESC', 'replies': 'replies DESC, t.id DESC'}.get(sort, 't.id DESC')
+    order = 't.pinned DESC, ' + order
     base_sql = ('SELECT t.*, u.username, (SELECT COUNT(*) FROM forum_replies r WHERE r.thread_id=t.id) AS replies,'
                 ' (SELECT COUNT(*) FROM forum_likes l WHERE l.thread_id=t.id) AS likes'
                 ' FROM forum_threads t LEFT JOIN users u ON u.id=t.user_id')
     params = []
+    conds = []
     if q:
-        base_sql += ' WHERE t.title LIKE ? OR t.body LIKE ?'
+        conds.append('(t.title LIKE ? OR t.body LIKE ?)')
         params += ['%' + q + '%', '%' + q + '%']
+    if tagf:
+        conds.append('t.tag = ?')
+        params.append(tagf)
+    if conds:
+        base_sql += ' WHERE ' + ' AND '.join(conds)
     rows = db.execute(base_sql + ' ORDER BY ' + order, params).fetchall()
     html = '<h2 class="pagetitle">讨论区</h2>'
     html += ('<div class="card"><form method="get" class="rowhead" style="gap:8px"><input class="searchinput" name="q" value="%s" placeholder="搜索讨论标题/内容">'
              '<button class="btn small" type="submit">搜索</button></form><div class="chips" style="margin-top:8px">'
-             '<a class="chip%s" href="/forum?sort=new">最新</a><a class="chip%s" href="/forum?sort=hot">最热</a><a class="chip%s" href="/forum?sort=replies">最多回复</a></div></div>'
-             % (esc_html(q), ' on' if sort in ('', 'new') else '', ' on' if sort == 'hot' else '', ' on' if sort == 'replies' else ''))
+             '<a class="chip%s" href="/forum?sort=new">最新</a><a class="chip%s" href="/forum?sort=hot">最热</a><a class="chip%s" href="/forum?sort=replies">最多回复</a></div>'
+             '<div class="chips" style="margin-top:6px">%s</div></div>'
+             % (esc_html(q), ' on' if sort in ('', 'new') else '', ' on' if sort == 'hot' else '', ' on' if sort == 'replies' else '',
+                ''.join('<a class="chip%s" href="/forum?tag=%s">%s</a>' % (' on' if tagf == t else '', t, t)
+                        for t in ('交流', '提问', '教程', '活动', '涂装', '其他'))))
     if u:
         html += ('<form class="card form" method="post"><h3>发起讨论</h3>'
-                 '<label>标题<input name="title" required></label>'
-                 '<label>内容<textarea name="body" rows="3" required></textarea></label>'
-                 '<button class="btn" type="submit">发布</button></form>')
+                 '<label>标题<input name="title" id="thTitle" required></label>'
+                 '<label>标签<select name="tag"><option>交流</option><option>提问</option><option>教程</option><option>活动</option><option>涂装</option><option>其他</option></select></label>'
+                 '<label>内容<textarea name="body" id="thBody" rows="3" required></textarea></label>'
+                 '<button class="btn" type="submit">发布</button></form>'
+                 '<div class="card"><p class="muted" style="font-size:12px">草稿会自动保存在本机浏览器，换设备不同步。</p></div>'
+                 '<script>(function(){var t=document.getElementById("thTitle"),b=document.getElementById("thBody");'
+                 'try{var d=JSON.parse(localStorage.getItem("chy_forum_draft")||"{}");if(d.t)t.value=d.t;if(d.b)b.value=d.b;}catch(e){}'
+                 'function save(){try{localStorage.setItem("chy_forum_draft",JSON.stringify({t:t.value,b:b.value}));}catch(e){}}'
+                 't.addEventListener("input",save);b.addEventListener("input",save);'
+                 'var f=t.form; if(f) f.addEventListener("submit",function(){try{localStorage.removeItem("chy_forum_draft");}catch(e){}});})();</script>')
     else:
         html += '<div class="card"><p class="muted">登录后可发起讨论和回复。</p></div>'
     for t in rows:
         html += ('<div class="task"><h3><a href="/forum/%d">%s</a></h3>'
-                 '<div class="muted">%s ｜ %s ｜ 回复 %d ｜ 点赞 %d ｜ 浏览 %d</div><p>%s</p></div>'
-                 % (t['id'], t['title'], t['username'] or '—', t['created_at'], t['replies'], t['likes'], t['views'] or 0, (t['body'] or '')[:120]))
+                 '<div class="muted">%s %s ｜ %s ｜ 回复 %d ｜ 点赞 %d ｜ 浏览 %d</div><p>%s</p></div>'
+                 % (t['id'], t['title'], t['username'] or '—',
+                    ('<span class="tag me">%s</span>' % esc_html(t['tag'])) if t['tag'] else '',
+                    t['created_at'], t['replies'], t['likes'], t['views'] or 0, (t['body'] or '')[:120]))
     if not rows:
         html += '<p class="empty">还没有讨论</p>'
     return render(html, '讨论区')
@@ -3202,11 +3406,17 @@ def forum_thread(tid):
         edit_btn = '<a class="btn small ghost" href="/forum/%d/edit">编辑</a>' % tid
         del_btn = ('<form method="post" action="/forum/%d/delete" style="display:inline" onsubmit="return confirm(\'确定删除这篇讨论吗？\')">'
                    '<button class="btn small danger" type="submit">删除</button></form>' % tid)
-    html = ('<h2 class="pagetitle">%s</h2><div class="card"><div class="postmeta">%s · %s · 浏览 %d</div><div>%s</div>'
-            '<div class="actions">%s%s%s%s</div></div>'
+    pin_btn = ''
+    if is_admin_user(u):
+        pin_btn = ('<form method="post" action="/forum/%d/pin" style="display:inline">'
+                   '<button class="btn small ghost" type="submit">%s</button></form>' % (tid, '取消置顶' if t['pinned'] else '置顶'))
+    html = ('<h2 class="pagetitle">%s</h2><div class="card"><div class="postmeta">%s%s%s · %s · 浏览 %d</div><div>%s</div>'
+            '<div class="actions">%s%s%s%s%s</div></div>'
             '<h3 style="margin:16px 0 8px">回复</h3>%s%s'
             '<div style="margin-top:12px"><a class="btn small ghost" href="/forum">← 返回讨论区</a> <a class="btn small ghost" href="/report?kind=thread&id=%d">举报</a></div>'
-            % (t['title'], t['username'] or '—', t['created_at'], t['views'] or 0, md_basic(t['body']), like_btn, fav_btn, edit_btn, del_btn, rh, form, tid))
+            % (t['title'], ('<span class="tag admin">置顶</span> ' if t['pinned'] else ''), esc_html(t['username'] or '—'),
+               (' <span class="tag me">%s</span>' % esc_html(t['tag'])) if t['tag'] else '', t['created_at'], t['views'] or 0,
+               md_basic(t['body']), like_btn, fav_btn, edit_btn, del_btn, pin_btn, rh, form, tid))
     return render(html, '讨论')
 
 
@@ -3254,16 +3464,41 @@ def member_page(uid):
     n_fol = db.execute('SELECT COUNT(*) c FROM follows WHERE followee_id=?', (uid,)).fetchone()['c']
     n_fing = db.execute('SELECT COUNT(*) c FROM follows WHERE follower_id=?', (uid,)).fetchone()['c']
     extra2 = '<p class="muted">分公司：%s ｜ 粉丝 %d ｜ 关注 %d</p>' % (esc_html(br['name']) if br else '—', n_fol, n_fing)
+    if r['signature']:
+        extra2 += '<p class="muted" style="font-size:13px">签名：%s</p>' % esc_html(r['signature'])
     u = current_user()
+    n_mlikes = db.execute('SELECT COUNT(*) c FROM member_likes WHERE target_id=?', (uid,)).fetchone()['c']
     msg_btn = ''
     if u and u['id'] != r['id']:
         is_fol = db.execute('SELECT 1 FROM follows WHERE follower_id=? AND followee_id=?', (u['id'], uid)).fetchone() is not None
+        mliked = db.execute('SELECT 1 FROM member_likes WHERE target_id=? AND liker_id=?', (uid, u['id'])).fetchone() is not None
         msg_btn = ('<a class="btn small" href="/messages?to=%s">发私信</a> '
-                   '<form method="post" action="/follow/%d" style="display:inline"><button class="btn small%s" type="submit">%s</button></form>'
-                   % (r['username'], uid, ' ghost' if is_fol else '', '已关注' if is_fol else '关注'))
+                   '<form method="post" action="/follow/%d" style="display:inline"><button class="btn small%s" type="submit">%s</button></form> '
+                   '<form method="post" action="/member/%d/like" style="display:inline"><button class="btn small%s" type="submit">👍 赞 %d</button></form>'
+                   % (r['username'], uid, ' ghost' if is_fol else '', '已关注' if is_fol else '关注', uid, ' ghost' if mliked else '', n_mlikes))
+    else:
+        msg_btn = '<span class="like">👍 赞 %d</span>' % n_mlikes
+    walls = db.execute('SELECT w.*, uu.username FROM profile_wall w LEFT JOIN users uu ON uu.id=w.author_id'
+                       ' WHERE w.target_id=? ORDER BY w.id DESC LIMIT 50', (uid,)).fetchall()
+    witems = []
+    for w in walls:
+        wdel = ''
+        if u and (is_manager(u) or u['id'] == w['author_id'] or u['id'] == uid):
+            wdel = ('<form method="post" action="/member/%d/wall/%d/delete" style="display:inline">'
+                    '<button class="btn small ghost" type="submit" title="删除留言">✕</button></form>' % (uid, w['id']))
+        witems.append('<div class="cmt"><b>%s</b>：%s<time>%s</time> %s</div>'
+                      % (esc_html(w['username'] or '—'), esc_html(w['content']), w['created_at'], wdel))
+    wall_form = ('<form method="post" action="/member/%d/wall" style="margin-top:8px">'
+                 '<textarea name="content" rows="2" maxlength="300" required placeholder="给 %s 留言…" style="width:100%%;padding:8px 10px;border:1px solid var(--input-border);border-radius:10px;font-family:inherit;font-size:13px;background:transparent;color:var(--text)"></textarea>'
+                 '<button class="btn small" type="submit">留言</button></form>' % (uid, esc_html(nick))) if u else '<p class="muted">登录后可留言</p>'
+    wall_html = (''.join(witems) or '<p class="muted">还没有留言</p>') + wall_form
+    llast = db.execute('SELECT created_at FROM login_logs WHERE user_id=? ORDER BY id DESC LIMIT 1', (uid,)).fetchone()
+    lcount = db.execute('SELECT COUNT(*) c FROM login_logs WHERE user_id=?', (uid,)).fetchone()['c']
     admin_html = ''
     if is_manager(u) and u['id'] != r['id']:
         admin_html = ('<div class="card"><h3>管理操作</h3>'
+                      '<p class="muted" style="font-size:12px">最近登录：%s ｜ 累计登录 %d 次</p>'
+                      % ((llast['created_at'][:19] if llast else '暂无记录'), lcount) +
                       '<form method="post" action="/members/%d/points" class="row2">'
                       '<label>调整积分<input type="number" name="delta" required placeholder="正数加分，负数扣分"></label>'
                       '<label>原因<input name="reason" maxlength="60" placeholder="如 表彰 / 违规"></label>'
@@ -3281,11 +3516,12 @@ def member_page(uid):
             '<div style="margin-top:8px">%s</div></div></div>'
             '<div class="card"><h3>成就徽章（%d）</h3><div class="badgegrid">%s</div></div>'
             '<div class="card"><h3>最近飞行记录</h3><table class="tbl"><thead><tr><th>日期</th><th>航线</th><th>机型</th><th>分钟</th></tr></thead><tbody>%s</tbody></table></div>'
+            '<div class="card"><h3>留言板</h3>%s</div>'
             '%s<div style="margin:12px 0 24px;text-align:center"><a class="btn small ghost" href="/members">← 返回成员列表</a></div>'
             % (avatar_html(r), esc_html(nick), tags + online_tag(r), esc_html(r['callsign'] or '—'),
                esc_html(r['position']), esc_html(r['company_name'] or '—'), (r['created_at'] or '')[:10] + online_tag(r),
                bio, extra_line, extra2, lvl, pts, n_fl, t_min, n_claim, n_liv, n_ck, msg_btn,
-               len(badges), badge_html, trs, admin_html))
+               len(badges), badge_html, trs, wall_html, admin_html))
     return render(html, '成员主页')
 
 
@@ -3590,6 +3826,8 @@ def admin_page():
             '<a class="chip" href="/docs">资料文件</a>'
             '<a class="chip" href="/admin/backup">数据库备份</a>'
             '<a class="chip" href="/admin/export/events">导出活动报名 CSV</a>'
+            '<a class="chip" href="/admin/export">导出中心</a>'
+            '<a class="chip" href="/admin/feed">全站动态</a>'
             '</div></div>'
             + ('<form class="card form" method="post" action="/admin/notice"><h3>首页通知横幅</h3>'
             '<label>横幅内容（留空表示关闭）<input name="content" maxlength="200" value="%s"></label>'
@@ -3605,7 +3843,19 @@ def admin_page():
             '<button class="btn" type="submit">发送通知</button></form></div>'
             + '<div class="card"><h3>举报处理（待处理 %d）</h3>' % len(reps) + (''.join(repitems) or '<p class="empty">暂无待处理举报</p>') + '</div>'
             + '<div class="card"><h3>管理员操作日志</h3><table class="tbl"><thead><tr><th>时间</th><th>管理员</th><th>操作</th><th>对象</th></tr></thead><tbody>'
-            + logrows + '</tbody></table></div>')
+            + logrows + '</tbody></table></div>'
+            + '<div class="card"><h3>定向通知</h3><form method="post" action="/admin/notify">'
+            '<div class="row2"><label>接收范围<select name="scope">'
+            '<option value="all">全部成员</option><option value="admin">管理员</option><option value="role:董事长">董事长</option>'
+            '<option value="role:副董事长">副董事长</option><option value="pos:机长">机长</option><option value="pos:副驾驶">副驾驶</option>'
+            '<option value="pos:学员">学员</option></select></label>'
+            '<label>内容<input name="content" required maxlength="200"></label></div>'
+            '<button class="btn" type="submit">发送定向通知</button></form></div>'
+            + '<div class="card"><h3>添加成员（管理员）</h3><form method="post" action="/admin/add_member" class="row2">'
+            '<label>呼号<input name="username" required placeholder="CHYxxx" maxlength="10"></label>'
+            '<label>初始密码<input name="password" required minlength="6" value="CHY123456"></label>'
+            '<label>职位<select name="position"><option>成员</option><option>学员</option><option>副驾驶</option><option>机长</option><option>管制</option><option>导航员</option></select></label>'
+            '<button class="btn small" type="submit">添加成员</button></form></div>')
     return render(html, '管理后台')
 
 
@@ -3677,8 +3927,9 @@ def messages_page():
     opts = ''.join('<option%s>%s</option>' % (' selected' if x['username'] == prefill else '', esc_html(x['username']))
                    for x in users)
     def mrow(m, who):
-        return ('<div class="task"><div class="muted">%s ｜ %s</div><div>%s</div></div>'
-                % (esc_html(who), m['created_at'], esc_html(m['content'])))
+        return ('<div class="task"><div class="muted">%s ｜ %s</div><div>%s</div>'
+                '<form method="post" action="/messages/%d/delete"><button class="btn small ghost" type="submit">删除</button></form></div>'
+                % (esc_html(who), m['created_at'], esc_html(m['content']), m['id']))
     in_html = ''.join(mrow(m, '来自 ' + (m['username'] or '—')) for m in inbox) or '<p class="empty">暂无收到的消息</p>'
     sent_html = ''.join(mrow(m, '发给 ' + (m['username'] or '—')) for m in sent) or '<p class="empty">暂无发出的消息</p>'
     html = ('<h2 class="pagetitle">私信</h2>'
@@ -3713,8 +3964,9 @@ def profile_edit():
             bid = 0
         if bid and not db.execute('SELECT 1 FROM branches WHERE id=?', (bid,)).fetchone():
             bid = 0
-        db.execute('UPDATE users SET nickname=?, city=?, bio=?, fav_aircraft=?, monthly_goal=?, branch_id=? WHERE id=?',
-                   (nick, city, bio, fav, goal, bid, u['id']))
+        signature = request.form.get('signature', '').strip()[:80]
+        db.execute('UPDATE users SET nickname=?, city=?, bio=?, fav_aircraft=?, monthly_goal=?, branch_id=?, signature=? WHERE id=?',
+                   (nick, city, bio, fav, goal, bid, signature, u['id']))
         db.commit()
         flash('资料已保存', 'ok')
         return redirect(url_for('profile_page'))
@@ -3732,6 +3984,7 @@ def profile_edit():
             '<label>最爱机型<select name="fav_aircraft">%s</select></label>'
             '<label>所属分公司<select name="branch">%s</select></label>'
             '<label>个人简介<textarea name="bio" rows="4" maxlength="300">%s</textarea></label>'
+            '<label>个人签名（显示在个人主页/成员主页，最多 80 字）<input name="signature" maxlength="80" value="%s"></label>'
             '<label>月度飞行目标（分钟，0 表示不设）<input name="monthly_goal" type="number" min="0" value="%d"></label>'
             '<button class="btn" type="submit">保存</button></form>'
             '<form class="card form" method="post" action="/profile/avatar" enctype="multipart/form-data"><h3>头像</h3>'
@@ -3744,10 +3997,11 @@ def profile_edit():
             '<button class="btn" type="submit">保存邮箱</button></form>'
             '<div class="card"><h3>快捷入口</h3><div class="chips"><a class="chip" href="/favorites">我的收藏</a>'
             '<a class="chip" href="/following">我的关注</a><a class="chip" href="/profile/export">导出个人数据</a>'
-            '<a class="chip" href="/daily">每日任务</a><a class="chip" href="/shop">积分商城</a><a class="chip" href="/certificate">飞行证书</a></div></div>'
+            '<a class="chip" href="/daily">每日任务</a><a class="chip" href="/shop">积分商城</a><a class="chip" href="/certificate">飞行证书</a>'
+            '<a class="chip" href="/invite">邀请好友</a><a class="chip" href="/monthly">月度报告</a><a class="chip" href="/calendar">飞行日历</a><a class="chip" href="/card">个人名片</a></div></div>'
             '<div style="margin:12px 0"><a class="btn small ghost" href="/profile">← 返回个人中心</a></div>'
             % (esc_html(u['nickname'] or ''), esc_html(u['city'] or ''), fav_opts, bopts, esc_html(u['bio'] or ''),
-               int(u['monthly_goal'] or 0), avhtml, esc_html(u['email'] or '')))
+               esc_html(u['signature'] or ''), int(u['monthly_goal'] or 0), avhtml, esc_html(u['email'] or '')))
     return render(html, '编辑资料')
 
 
@@ -3913,7 +4167,18 @@ def points_page():
     u = current_user()
     pts = int(u['points'] or 0)
     lvl, lo, nxt, nxt_name, pct = level_info(pts)
-    logs = db.execute('SELECT * FROM points_log WHERE user_id=? ORDER BY id DESC LIMIT 100', (u['id'],)).fetchall()
+    q = request.args.get('q', '').strip()
+    typ = request.args.get('type', '')
+    sql = 'SELECT * FROM points_log WHERE user_id=?'
+    args = [u['id']]
+    if q:
+        sql += ' AND reason LIKE ?'
+        args.append('%' + q + '%')
+    if typ == 'in':
+        sql += ' AND delta > 0'
+    elif typ == 'out':
+        sql += ' AND delta < 0'
+    logs = db.execute(sql + ' ORDER BY id DESC LIMIT 100', args).fetchall()
     rows = ''.join('<tr><td>%s</td><td style="color:%s">%+d</td><td>%s</td></tr>'
                    % (r['created_at'][:16], ('var(--green)' if r['delta'] > 0 else 'var(--red)'),
                       r['delta'], esc_html(r['reason'] or '')) for r in logs) or '<tr><td colspan="3" class="muted">暂无积分记录</td></tr>'
@@ -3928,9 +4193,23 @@ def points_page():
             '<p class="pagesub">等级：%s ｜ 积分：%d</p>'
             '<div class="card"><h3>升级进度</h3><div class="prog"><i style="width:%d%%"></i></div></div>'
             % (lvl, pts, pct))
+    filter_form = ('<form method="get" class="rowhead" style="gap:8px">'
+                   '<input class="searchinput" name="q" value="%s" placeholder="搜索原因">'
+                   '<select class="searchinput" name="type" style="max-width:130px"><option value="">全部</option>'
+                   '<option value="in"%s>收入</option><option value="out"%s>支出</option></select>'
+                   '<button class="btn small" type="submit">筛选</button></form>'
+                   % (esc_html(q), ' selected' if typ == 'in' else '', ' selected' if typ == 'out' else ''))
     html = (head + '<div class="card"><h3>积分规则</h3>' + rules + '</div>'
-            + '<div class="card"><h3>最近积分记录</h3><table class="tbl"><thead><tr><th>时间</th><th>变动</th><th>原因</th></tr></thead><tbody>'
+            + '<div class="card"><h3>积分转赠</h3><form method="post" action="/points/transfer" class="row2">'
+            '<label>接收人呼号<input name="to" required placeholder="CHY123"></label>'
+            '<label>赠送积分<input name="amount" type="number" min="1" max="100" value="10" required></label>'
+            '<label>备注<input name="reason" maxlength="40" placeholder="可选"></label>'
+            '<button class="btn small" type="submit">转赠</button></form>'
+            '<p class="muted" style="font-size:12px">每次 1~100 分，需积分足够。</p></div>'
+            + '<div class="card"><h3>最近积分记录</h3>' + filter_form
+            + '<table class="tbl"><thead><tr><th>时间</th><th>变动</th><th>原因</th></tr></thead><tbody>'
             + rows + '</tbody></table></div>'
+            + '<div class="chips" style="justify-content:center;margin:8px 0"><a class="chip" href="/invite">邀请好友</a><a class="chip" href="/shop">积分商城</a><a class="chip" href="/lucky">每日抽奖</a></div>'
             + '<div style="margin:12px 0 24px;text-align:center"><a class="btn small ghost" href="/profile">← 个人中心</a></div>')
     return render(html, '积分明细')
 
@@ -4078,9 +4357,10 @@ def post_detail(pid):
             '<div class="post"><div class="postmeta">%s · 发布者 %s · %s · 阅读 %d</div>'
             '<div>%s</div><div class="actions">%s</div>'
             '<div class="comments">%s%s</div></div>'
-            '<div style="margin:12px 0"><a class="btn small ghost" href="%s">← 返回%s</a> <a class="btn small ghost" href="/report?kind=post&id=%d">举报</a></div>'
+            '<div style="margin:12px 0"><a class="btn small ghost" href="%s">← 返回%s</a> <a class="btn small ghost" href="/report?kind=post&id=%d">举报</a>%s</div>'
             % (esc_html(p['title']), kind_label, esc_html(p['username'] or '管理员'), p['created_at'],
-               p['views'] or 0, md_basic(p['body']), like_btn, chtml, form, back, kind_label, pid))
+               p['views'] or 0, md_basic(p['body']), like_btn, chtml, form, back, kind_label, pid,
+               (' <a class="btn small ghost" href="/posts/%d/edit">编辑</a>' % pid) if (u and is_manager(u)) else ''))
     return render(html, p['title'])
 
 
@@ -4564,6 +4844,8 @@ drawSeat();
 @app.route('/changelog')
 def changelog_page():
     versions = [
+        ('v2.0', '2026-12-29', '功能扩展到 200 项：功能帮助（全部功能使用说明）、标准检查单、资源导航、航空安全案例、航空史上的今天、运行手册、帖子标签/置顶/草稿、成员留言板、站内投票、活动照片墙、评论点赞、成员点赞、关注动态、分公司筛选、私信删除、个人签名、邀请注册、积分转赠、每日一题、月度报告、飞行日历、个人名片、收藏航图/机场/机场笔记、日出日落、月相、批量 METAR、TAF 解码、跑道/磁差/马赫换算、随机挑战、飞行计划打印、应急程序、云型速查、管理员导出中心/定向通知/添加成员/全站动态、公告编辑、飞行记录编辑筛选、涂装搜索、积分筛选、人气榜'),
+        ('v1.5', '2026-12-29', '合作伙伴支持 QQ 群号 / QQ 加群链接，可编辑已有合作伙伴'),
         ('v1.4', '2026-12-28', '积分明细、月度飞行目标、我的动态、晋升申请、METAR 解码器、预达时间/时区换算、爬升顶点、陆空通话、飞行问答、座位图、更新日志、常见问题、公告置顶与详情、讨论区点赞/浏览/删除、涂装收藏/删除、飞行记录删除、在线状态、首页最新动态、图片灯箱'),
         ('v1.3', '2026-12-28', '深色模式、站内私信、个人资料编辑、管理后台、反馈处理、多维排行榜、近 6 个月飞行图表、随机航线、下降顶点、密度高度、机型对比、活动倒计时、成员搜索筛选、涂装排序、每日飞行小知识'),
         ('v1.2', '2026-12-28', '每日签到、积分等级、成就徽章、飞行计划生成器、燃油计算器、风分量计算器、航空单位换算、世界时钟、连飞活动、讨论区、成员个人主页、电子登机牌、飞行日志导出 CSV、站内搜索、基地天气'),
@@ -4954,7 +5236,7 @@ def stats_page():
         return ''.join('<tr><td>%s</td><td>%d</td><td>%d</td></tr>' % (esc_html(r[0] or '—'), r[1], r[2]) for r in rows)
     rt = tbl([(r['route'], r['c'], r['s']) for r in routes_rows], '航线', '次数', '分钟')
     at = tbl([(r['ac'], r['c'], r['s']) for r in ac_rows], '机型', '次数', '分钟')
-    html = ('<h2 class="pagetitle">数据统计</h2><p class="pagesub">全站数据概览</p>'
+    html = ('<h2 class="pagetitle">数据统计</h2><p class="pagesub">全站数据概览 · 本站现有 200 项功能</p>'
             '<section class="stats">' + st + '</section>'
             '<div class="card"><h3>近 6 个月全站飞行分钟</h3>' + chart + '</div>'
             '<div class="two-col"><div class="card"><h3>最热门航线</h3><table class="tbl"><thead><tr><th>航线</th><th>次数</th><th>分钟</th></tr></thead><tbody>' + rt + '</tbody></table></div>'
@@ -6021,6 +6303,1242 @@ def admin_delete_doc():
     else:
         flash('文件不存在', 'warn')
     return redirect(url_for('docs_page'))
+
+
+# ==========================================================================
+# 第九批功能（200 项）：标签/置顶/留言板/投票/照片墙/邀请/抽奖扩展/工具/管理/帮助
+# ==========================================================================
+
+@app.route('/forum/<int:tid>/pin', methods=['POST'])
+@admin_required
+def forum_pin(tid):
+    db = get_db()
+    t = db.execute('SELECT pinned FROM forum_threads WHERE id=?', (tid,)).fetchone()
+    if t:
+        newv = 0 if t['pinned'] else 1
+        db.execute('UPDATE forum_threads SET pinned=? WHERE id=?', (newv, tid))
+        db.commit()
+        admin_log('论坛置顶' if newv else '取消论坛置顶', '#%d' % tid)
+        flash('已置顶' if newv else '已取消置顶', 'ok')
+    return redirect(url_for('forum_thread', tid=tid))
+
+
+@app.route('/messages/<int:mid>/delete', methods=['POST'])
+@login_required
+def message_delete(mid):
+    db = get_db()
+    u = current_user()
+    db.execute('DELETE FROM messages WHERE id=? AND (from_id=? OR to_id=?)', (mid, u['id'], u['id']))
+    db.commit()
+    flash('消息已删除', 'ok')
+    return redirect(url_for('messages_page'))
+
+
+@app.route('/member/<int:uid>/wall', methods=['POST'])
+@login_required
+def member_wall(uid):
+    db = get_db()
+    u = current_user()
+    content = request.form.get('content', '').strip()[:300]
+    if content:
+        db.execute('INSERT INTO profile_wall(target_id,author_id,content,created_at) VALUES(?,?,?,?)',
+                   (uid, u['id'], content, now_str()))
+        if uid != u['id']:
+            notify(uid, '%s 在你的留言板留言' % u['username'], '/member/%d' % uid)
+        db.commit()
+        flash('留言已发布', 'ok')
+    return redirect(url_for('member_page', uid=uid))
+
+
+@app.route('/member/<int:uid>/wall/<int:wid>/delete', methods=['POST'])
+@login_required
+def member_wall_delete(uid, wid):
+    db = get_db()
+    u = current_user()
+    w = db.execute('SELECT * FROM profile_wall WHERE id=? AND target_id=?', (wid, uid)).fetchone()
+    if w and (u['id'] == w['author_id'] or u['id'] == uid or is_manager(u)):
+        db.execute('DELETE FROM profile_wall WHERE id=?', (wid,))
+        db.commit()
+        flash('留言已删除', 'ok')
+    else:
+        flash('无权删除该留言', 'warn')
+    return redirect(url_for('member_page', uid=uid))
+
+
+@app.route('/member/<int:uid>/like', methods=['POST'])
+@login_required
+def member_like(uid):
+    db = get_db()
+    u = current_user()
+    if uid == u['id']:
+        flash('不能给自己点赞', 'warn')
+        return redirect(url_for('member_page', uid=uid))
+    ex = db.execute('SELECT 1 FROM member_likes WHERE target_id=? AND liker_id=?', (uid, u['id'])).fetchone()
+    if ex:
+        db.execute('DELETE FROM member_likes WHERE target_id=? AND liker_id=?', (uid, u['id']))
+    else:
+        db.execute('INSERT INTO member_likes(target_id,liker_id,created_at) VALUES(?,?,?)', (uid, u['id'], now_str()))
+        notify(uid, '%s 赞了你' % u['username'], '/member/%d' % u['id'])
+    db.commit()
+    return redirect(url_for('member_page', uid=uid))
+
+
+@app.route('/polls', methods=['GET', 'POST'])
+def polls_page():
+    import json as _json
+    db = get_db()
+    u = current_user()
+    mgr = u and (is_manager(u) or is_admin_user(u))
+    if request.method == 'POST':
+        if not mgr:
+            flash('只有管理员可以发起投票', 'warn')
+            return redirect(url_for('polls_page'))
+        q = request.form.get('question', '').strip()[:120]
+        opts = [x.strip()[:60] for x in request.form.get('options', '').split('\n') if x.strip()][:6]
+        if q and len(opts) >= 2:
+            db.execute('INSERT INTO polls(question,options,created_by,created_at) VALUES(?,?,?,?)',
+                       (q, _json.dumps(opts, ensure_ascii=False), u['id'], now_str()))
+            db.commit()
+            admin_log('发起投票', q)
+            flash('投票已发布', 'ok')
+        else:
+            flash('请填写问题，并至少写两个选项（每行一个）', 'warn')
+        return redirect(url_for('polls_page'))
+    rows = db.execute('SELECT p.*, (SELECT COUNT(*) FROM poll_votes v WHERE v.poll_id=p.id) AS n FROM polls p ORDER BY p.id DESC').fetchall()
+    cards = []
+    for p in rows:
+        try:
+            opts = _json.loads(p['options'] or '[]')
+        except Exception:
+            opts = []
+        votes = db.execute('SELECT choice, COUNT(*) c FROM poll_votes WHERE poll_id=? GROUP BY choice', (p['id'],)).fetchall()
+        vmap = {v['choice']: v['c'] for v in votes}
+        total_v = sum(vmap.values())
+        my = u and db.execute('SELECT choice FROM poll_votes WHERE poll_id=? AND user_id=?', (p['id'], u['id'])).fetchone()
+        lines = ''
+        for i, o in enumerate(opts):
+            c = vmap.get(i, 0)
+            pct = int(c * 100 / total_v) if total_v else 0
+            button = ''
+            if u and not my:
+                button = ('<form method="post" action="/polls/%d/vote" style="display:inline">'
+                          '<input type="hidden" name="choice" value="%d"><button class="btn small" type="submit">投这个</button></form>' % (p['id'], i))
+            lines += ('<div class="task" style="display:flex;justify-content:space-between;gap:10px;align-items:center">'
+                      '<div style="flex:1"><b>%s</b> <span class="muted">%d 票（%d%%）</span>'
+                      '<div class="prog"><i style="width:%d%%"></i></div></div>%s</div>'
+                      % (esc_html(o), c, pct, pct, button))
+        mine_note = ''
+        if my:
+            mine_note = '<p class="muted" style="font-size:12px">你已投票：%s</p>' % esc_html(opts[my['choice']] if my['choice'] < len(opts) else '')
+        cards.append('<div class="card"><h3>%s</h3><div class="muted" style="font-size:12px">%s ｜ 共 %d 票</div>%s%s</div>'
+                     % (esc_html(p['question']), p['created_at'][:16], total_v, lines, mine_note))
+    form = ''
+    if mgr:
+        form = ('<form class="card form" method="post"><h3>发起投票（管理员）</h3>'
+                '<label>问题<input name="question" required></label>'
+                '<label>选项（每行一个，最多 6 个）<textarea name="options" rows="4" required></textarea></label>'
+                '<button class="btn" type="submit">发布投票</button></form>')
+    html = ('<h2 class="pagetitle">站内投票</h2><p class="pagesub">成员对航司事务进行投票</p>' + form
+            + (''.join(cards) or '<p class="empty">暂无投票</p>'))
+    return render(html, '投票')
+
+
+@app.route('/polls/<int:pid>/vote', methods=['POST'])
+@login_required
+def poll_vote(pid):
+    import json as _json
+    db = get_db()
+    u = current_user()
+    p = db.execute('SELECT * FROM polls WHERE id=?', (pid,)).fetchone()
+    if not p:
+        flash('投票不存在', 'warn')
+        return redirect(url_for('polls_page'))
+    try:
+        choice = int(request.form.get('choice', '-1'))
+    except ValueError:
+        choice = -1
+    try:
+        opts = _json.loads(p['options'] or '[]')
+    except Exception:
+        opts = []
+    if choice < 0 or choice >= len(opts):
+        flash('选项无效', 'warn')
+    elif db.execute('SELECT 1 FROM poll_votes WHERE poll_id=? AND user_id=?', (pid, u['id'])).fetchone():
+        flash('你已经投过票了', 'warn')
+    else:
+        db.execute('INSERT INTO poll_votes(poll_id,user_id,choice,created_at) VALUES(?,?,?,?)',
+                   (pid, u['id'], choice, now_str()))
+        db.commit()
+        flash('投票成功', 'ok')
+    return redirect(url_for('polls_page'))
+
+
+@app.route('/events/<int:eid>')
+def event_detail(eid):
+    db = get_db()
+    u = current_user()
+    e = db.execute('SELECT e.*, uu.username FROM events e LEFT JOIN users uu ON uu.id=e.created_by WHERE e.id=?', (eid,)).fetchone()
+    if not e:
+        flash('活动不存在', 'warn')
+        return redirect(url_for('events_page'))
+    signups = db.execute('SELECT s.*, uu.username, uu.callsign FROM event_signups s LEFT JOIN users uu ON uu.id=s.user_id'
+                         ' WHERE s.event_id=? ORDER BY s.id', (eid,)).fetchall()
+    names = '、'.join('<span>%s</span>' % esc_html(s['callsign'] or s['username']) for s in signups) or '暂无'
+    photos = db.execute('SELECT p.*, uu.username FROM event_photos p LEFT JOIN users uu ON uu.id=p.user_id'
+                        ' WHERE p.event_id=? ORDER BY p.id DESC', (eid,)).fetchall()
+    pg = ''.join('<div class="card" style="padding:10px"><img class="zoomable" src="/uploads/%s" style="width:100%%;border-radius:10px">'
+                 '<div class="muted" style="font-size:12px">%s · %s</div></div>'
+                 % (esc_html(p['image']), esc_html(p['username'] or '—'), p['created_at'][:16]) for p in photos) or '<p class="muted">还没有照片</p>'
+    form = ''
+    if u:
+        form = ('<form class="card form" method="post" action="/events/%d/photo" enctype="multipart/form-data"><h3>上传活动照片</h3>'
+                '<label>照片<input type="file" name="image" accept="image/*" required></label>'
+                '<label>说明<input name="caption" maxlength="80"></label>'
+                '<button class="btn" type="submit">上传</button></form>' % eid)
+    html = ('<h2 class="pagetitle">%s</h2><div class="card"><div class="muted">%s ｜ 航线：%s ｜ 发布人：%s</div><p>%s</p>'
+            '<p class="muted">已报名（%d）：%s</p></div>%s'
+            '<div class="grid3" style="margin-top:12px">%s</div>'
+            '<div style="margin:12px 0"><a class="btn small ghost" href="/events">← 返回连飞活动</a></div>'
+            % (esc_html(e['title']), (e['event_time'] or '').replace('T', ' '), esc_html(e['route'] or '—'),
+               esc_html(e['username'] or '—'), esc_html(e['description'] or ''), len(signups), names, form, pg))
+    return render(html, '活动详情')
+
+
+@app.route('/events/<int:eid>/photo', methods=['POST'])
+@login_required
+def event_photo(eid):
+    db = get_db()
+    u = current_user()
+    f = request.files.get('image')
+    if not f or not f.filename:
+        flash('请选择照片', 'warn')
+        return redirect(url_for('event_detail', eid=eid))
+    ext = os.path.splitext(f.filename)[1].lower()
+    if ext not in ('.png', '.jpg', '.jpeg', '.webp'):
+        flash('只支持 png/jpg/jpeg/webp 图片', 'warn')
+        return redirect(url_for('event_detail', eid=eid))
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    name = 'ev%d_%d_%d%s' % (eid, u['id'], int(time.time()), ext)
+    f.save(os.path.join(UPLOAD_DIR, name))
+    db.execute('INSERT INTO event_photos(event_id,user_id,image,caption,created_at) VALUES(?,?,?,?,?)',
+               (eid, u['id'], name, request.form.get('caption', '').strip()[:80], now_str()))
+    db.commit()
+    flash('照片已上传', 'ok')
+    return redirect(url_for('event_detail', eid=eid))
+
+
+@app.route('/comment/<kind>/<int:cid>/like', methods=['POST'])
+@login_required
+def comment_like(kind, cid):
+    if kind not in ('post', 'livery'):
+        return redirect(url_for('home'))
+    db = get_db()
+    u = current_user()
+    ex = db.execute('SELECT 1 FROM comment_likes WHERE kind=? AND ref_id=? AND user_id=?', (kind, cid, u['id'])).fetchone()
+    if ex:
+        db.execute('DELETE FROM comment_likes WHERE kind=? AND ref_id=? AND user_id=?', (kind, cid, u['id']))
+    else:
+        db.execute('INSERT INTO comment_likes(kind,ref_id,user_id,created_at) VALUES(?,?,?,?)', (kind, cid, u['id'], now_str()))
+    db.commit()
+    nxt = request.form.get('next') or '/'
+    if not nxt.startswith('/'):
+        nxt = '/'
+    return redirect(nxt)
+
+
+@app.route('/activity/following')
+@login_required
+def follow_feed():
+    db = get_db()
+    u = current_user()
+    fl = db.execute('SELECT u.id, u.username FROM follows f JOIN users u ON u.id=f.followee_id WHERE f.follower_id=?', (u['id'],)).fetchall()
+    ids = [r['id'] for r in fl]
+    if not ids:
+        html = '<h2 class="pagetitle">关注动态</h2><p class="empty">还没有关注任何人，先去<a href="/members">成员列表</a>关注几个人吧。</p>'
+        return render(html, '关注动态')
+    marks = ','.join('?' * len(ids))
+    flights = db.execute('SELECT f.*, uu.username FROM flights f JOIN users uu ON uu.id=f.user_id WHERE f.user_id IN (' + marks + ')'
+                         ' ORDER BY f.id DESC LIMIT 15', ids).fetchall()
+    threads = db.execute('SELECT t.*, uu.username FROM forum_threads t JOIN users uu ON uu.id=t.user_id WHERE t.user_id IN (' + marks + ')'
+                         ' ORDER BY t.id DESC LIMIT 15', ids).fetchall()
+    posts = db.execute('SELECT p.*, uu.username FROM posts p JOIN users uu ON uu.id=p.author_id WHERE p.author_id IN (' + marks + ')'
+                       ' ORDER BY p.id DESC LIMIT 10', ids).fetchall()
+    items = []
+    for f in flights:
+        items.append((f['created_at'] or '', '<a href="/member/%d"><b>%s</b></a> 提交了飞行 <span class="code">%s</span>（%d 分钟）'
+                      % (f['user_id'], esc_html(f['username']), esc_html(f['route']), f['duration_min'])))
+    for t in threads:
+        items.append((t['created_at'] or '', '<a href="/member/%d"><b>%s</b></a> 发起讨论 <a href="/forum/%d">%s</a>'
+                      % (t['user_id'], esc_html(t['username']), t['id'], esc_html(t['title']))))
+    for p in posts:
+        items.append((p['created_at'] or '', '<a href="/member/%d"><b>%s</b></a> 发布了 <a href="/posts/%d">%s</a>'
+                      % (p['author_id'], esc_html(p['username'] or '管理员'), p['id'], esc_html(p['title']))))
+    items.sort(key=lambda x: x[0], reverse=True)
+    rows = ''.join('<div class="task"><div class="muted" style="font-size:12px">%s</div><div>%s</div></div>' % (ts[:16], html_txt)
+                   for ts, html_txt in items[:30])
+    html = '<h2 class="pagetitle">关注动态</h2><p class="pagesub">你关注的成员最近在做什么</p>' + (rows or '<p class="empty">暂无动态</p>')
+    return render(html, '关注动态')
+
+
+@app.route('/invite')
+@login_required
+def invite_page():
+    db = get_db()
+    u = current_user()
+    code = ensure_invite_code(u)
+    invited = db.execute('SELECT username, created_at FROM users WHERE invited_by=? ORDER BY id DESC', (u['id'],)).fetchall()
+    rows = ''.join('<tr><td>%s</td><td>%s</td></tr>' % (esc_html(r['username']), (r['created_at'] or '')[:16])
+                   for r in invited) or '<tr><td colspan="2" class="muted">还没有邀请记录</td></tr>'
+    link = (request.url_root.rstrip('/') + '/register?invite=' + code)
+    html = ('<h2 class="pagetitle">邀请好友</h2><p class="pagesub">邀请好友注册，双方都得积分</p>'
+            '<div class="card"><h3>我的邀请码</h3><div class="rawbox" style="font-size:24px;font-weight:800;text-align:center">%s</div>'
+            '<p class="muted" style="margin-top:10px">邀请链接：</p>'
+            '<input class="searchinput" readonly value="%s" onclick="this.select()">'
+            '<p class="muted" style="font-size:12px;margin-top:6px">好友注册时填写邀请码：你 +20 分，好友 +10 分。</p></div>'
+            '<div class="card"><h3>已邀请（%d）</h3><table class="tbl"><thead><tr><th>成员</th><th>时间</th></tr></thead><tbody>%s</tbody></table></div>'
+            % (code, esc_html(link), len(invited), rows))
+    return render(html, '邀请好友')
+
+
+@app.route('/points/transfer', methods=['POST'])
+@login_required
+def points_transfer():
+    db = get_db()
+    u = current_user()
+    to = request.form.get('to', '').strip().upper()
+    try:
+        amount = int(request.form.get('amount', '0'))
+    except ValueError:
+        amount = 0
+    reason = request.form.get('reason', '').strip()[:40] or '积分转赠'
+    target = db.execute('SELECT id, username FROM users WHERE username=? COLLATE NOCASE', (to,)).fetchone()
+    if amount < 1 or amount > 100:
+        flash('每次可转赠 1~100 分', 'warn')
+    elif not target:
+        flash('接收人不存在', 'warn')
+    elif target['id'] == u['id']:
+        flash('不能转赠给自己', 'warn')
+    elif int(u['points'] or 0) < amount:
+        flash('积分不足', 'warn')
+    else:
+        add_points(u['id'], -amount, '转赠给 ' + target['username'] + '：' + reason)
+        add_points(target['id'], amount, '收到 ' + u['username'] + ' 的转赠：' + reason)
+        notify(target['id'], '%s 给你转赠了 %d 积分（%s）' % (u['username'], amount, reason), '/points')
+        db.commit()
+        flash('已转赠 %d 分给 %s' % (amount, target['username']), 'ok')
+    return redirect(url_for('points_page'))
+
+
+@app.route('/dailyq')
+def dailyq_page():
+    import json as _json
+    today = datetime.now()
+    q = QUIZ[today.toordinal() % len(QUIZ)]
+    opts = ''.join('<label class="quizopt"><input type="radio" name="dq" value="%d"> %s</label>'
+                   % (i, esc_html(o)) for i, o in enumerate(q['opts']))
+    html = ('<h2 class="pagetitle">每日一题</h2><p class="pagesub">%s · 每天一道飞行知识题</p>'
+            '<div class="card quizq"><h3>%s</h3><div class="quizopts">%s</div>'
+            '<div class="quizwhy" id="dqWhy"></div></div>'
+            '<div class="card"><a class="btn small" href="/quiz">去知识问答</a> <a class="btn small ghost" href="/exam">晋升考试</a></div>'
+            '<script>var DQANS=%d;var DQWHY=%s;'
+            'document.querySelectorAll("input[name=dq]").forEach(function(r){r.onchange=function(){'
+            'var w=document.getElementById("dqWhy");'
+            'if(Number(r.value)===DQANS){w.innerHTML="<span style=\\"color:var(--green)\\">✓ 正确！"+DQWHY+"</span>";}'
+            'else {w.innerHTML="<span style=\\"color:#c0392b\\">✗ 不对，再想想～</span>";} }; });'
+            '</script>'
+            % (today.strftime('%Y-%m-%d'), esc_html(q['q']), opts, q['a'], _json.dumps(q['why'], ensure_ascii=False)))
+    return render(html, '每日一题')
+
+
+@app.route('/monthly')
+@login_required
+def monthly_page():
+    db = get_db()
+    u = current_user()
+    today = datetime.now()
+    ym = today.strftime('%Y-%m')
+    rows = db.execute("SELECT * FROM flights WHERE user_id=? AND substr(flight_date,1,7)=?", (u['id'], ym)).fetchall()
+    total = sum(r['duration_min'] for r in rows)
+    cnt = len(rows)
+    routes = {}
+    acs = {}
+    for r in rows:
+        routes[r['route']] = routes.get(r['route'], 0) + 1
+        ac = r['aircraft'] or '—'
+        acs[ac] = acs.get(ac, 0) + 1
+    top_routes = '、'.join('%s ×%d' % (esc_html(k), v) for k, v in sorted(routes.items(), key=lambda kv: -kv[1])[:5]) or '—'
+    top_acs = '、'.join('%s ×%d' % (esc_html(k), v) for k, v in sorted(acs.items(), key=lambda kv: -kv[1])[:5]) or '—'
+    hist = []
+    for i in range(5, -1, -1):
+        y, m = today.year, today.month - i
+        while m <= 0:
+            m += 12
+            y -= 1
+        ym2 = '%04d-%02d' % (y, m)
+        r = db.execute("SELECT COUNT(*) c, COALESCE(SUM(duration_min),0) s FROM flights WHERE user_id=? AND substr(flight_date,1,7)=?",
+                       (u['id'], ym2)).fetchone()
+        hist.append('<tr><td>%s</td><td>%d</td><td>%d</td></tr>' % (ym2, r['c'], r['s']))
+    avg = round(total / cnt) if cnt else 0
+    html = ('<h2 class="pagetitle">月度飞行报告</h2><p class="pagesub">%s</p>'
+            '<section class="stats"><div class="card stat"><div class="num">%d</div><div class="lbl">本月飞行次数</div></div>'
+            '<div class="card stat"><div class="num">%d</div><div class="lbl">本月飞行分钟</div></div>'
+            '<div class="card stat"><div class="num">%d</div><div class="lbl">平均每次（分钟）</div></div></section>'
+            '<div class="card"><h3>常飞航线</h3><p>%s</p><h3 style="margin-top:10px">常用机型</h3><p>%s</p></div>'
+            '<div class="card"><h3>近 6 个月</h3><table class="tbl"><thead><tr><th>月份</th><th>次数</th><th>分钟</th></tr></thead><tbody>%s</tbody></table></div>'
+            '<div class="chips" style="justify-content:center;margin:8px 0"><a class="chip" href="/flights">飞行记录</a><a class="chip" href="/calendar">飞行日历</a><a class="chip" href="/profile">个人中心</a></div>'
+            % (ym, cnt, total, avg, top_routes, top_acs, ''.join(hist)))
+    return render(html, '月度报告')
+
+
+@app.route('/calendar')
+@login_required
+def calendar_page():
+    import calendar as _cal
+    db = get_db()
+    u = current_user()
+    today = datetime.now()
+    y, m = today.year, today.month
+    ym = '%04d-%02d' % (y, m)
+    rows = db.execute("SELECT flight_date, route, duration_min FROM flights WHERE user_id=? AND substr(flight_date,1,7)=?"
+                      ' ORDER BY flight_date', (u['id'], ym)).fetchall()
+    daymap = {}
+    for r in rows:
+        dm = daymap.setdefault(r['flight_date'], {'min': 0, 'n': 0, 'routes': []})
+        dm['min'] += r['duration_min']
+        dm['n'] += 1
+        dm['routes'].append(r['route'])
+    weeks = _cal.Calendar(firstweekday=0).monthdayscalendar(y, m)
+    head = ''.join('<div class="evday head">%s</div>' % w for w in ['一', '二', '三', '四', '五', '六', '日'])
+    body = ''
+    for wk in weeks:
+        for d in wk:
+            if d == 0:
+                body += '<div class="evday empty"></div>'
+                continue
+            key = '%04d-%02d-%02d' % (y, m, d)
+            dm = daymap.get(key)
+            cls = ' has' if dm else ''
+            label = ('%d 分钟 · %d 次' % (dm['min'], dm['n'])) if dm else ''
+            body += ('<div class="evday%s" title="%s" style="min-height:48px"><b>%d</b>'
+                     '<div style="font-size:9.5px;line-height:1.3">%s</div></div>'
+                     % (cls, esc_html(label), d, esc_html(label)))
+    html = ('<h2 class="pagetitle">飞行日历</h2><p class="pagesub">%s 年 %d 月 ｜ 本月飞行 %d 次，共 %d 分钟</p>'
+            '<div class="card"><div class="evcal">%s%s</div></div>'
+            '<div class="chips" style="justify-content:center;margin:8px 0"><a class="chip" href="/flights">飞行记录</a><a class="chip" href="/monthly">月度报告</a></div>'
+            % (y, m, len(rows), sum(r['duration_min'] for r in rows), head, body))
+    return render(html, '飞行日历')
+
+
+@app.route('/card')
+@login_required
+def card_page():
+    u = current_user()
+    db = get_db()
+    n_fl = db.execute('SELECT COUNT(*) c FROM flights WHERE user_id=?', (u['id'],)).fetchone()['c']
+    t_min = db.execute('SELECT COALESCE(SUM(duration_min),0) s FROM flights WHERE user_id=?', (u['id'],)).fetchone()['s']
+    lvl = level_info(int(u['points'] or 0))[0]
+    nick = u['nickname'] or u['username']
+    sig = ('<div class="csmall" style="margin-top:6px">%s</div>' % esc_html(u['signature'])) if u['signature'] else ''
+    title = ('<div class="csmall">称号：%s</div>' % esc_html(u['title'])) if u['title'] else ''
+    html = ('<h2 class="pagetitle">个人名片</h2><p class="pagesub">可打印或截图保存</p>'
+            '<div class="cert" style="max-width:520px"><div class="csmall">CHY 国际航空集团 · 飞行员名片</div>'
+            '<div class="cname">%s</div>%s'
+            '<div class="cmeta">呼号：%s ｜ 职位：%s<br>等级：%s ｜ 积分：%d<br>飞行 %d 次 ｜ %d 分钟</div>%s'
+            '<div class="cseal">本名片仅用于模拟飞行交流</div></div>'
+            '<div class="no-print" style="text-align:center;margin:12px 0 24px"><button class="btn" onclick="window.print()" type="button">打印名片</button></div>'
+            % (esc_html(nick), title, esc_html(u['callsign'] or u['username']), esc_html(u['position']), lvl,
+               int(u['points'] or 0), n_fl, t_min, sig))
+    return render(html, '个人名片')
+
+
+@app.route('/flights/<int:fid>/edit', methods=['GET', 'POST'])
+@login_required
+def flight_edit(fid):
+    db = get_db()
+    u = current_user()
+    f = db.execute('SELECT * FROM flights WHERE id=? AND user_id=?', (fid, u['id'])).fetchone()
+    if not f:
+        flash('记录不存在', 'warn')
+        return redirect(url_for('flights_page'))
+    if request.method == 'POST':
+        route = request.form.get('route', '').strip().upper()
+        aircraft = request.form.get('aircraft', '').strip()[:40]
+        try:
+            mins = int(request.form.get('duration_min', '0'))
+        except ValueError:
+            mins = 0
+        fdate = request.form.get('flight_date', '').strip() or f['flight_date']
+        remark = request.form.get('remark', '').strip()[:200]
+        if not route or mins <= 0:
+            flash('请填写航线和正确的飞行分钟数', 'warn')
+        else:
+            db.execute('UPDATE flights SET route=?,aircraft=?,duration_min=?,flight_date=?,remark=? WHERE id=?',
+                       (route, aircraft, mins, fdate, remark, fid))
+            db.commit()
+            flash('飞行记录已更新', 'ok')
+            return redirect(url_for('flights_page'))
+    html = ('<h2 class="pagetitle">编辑飞行记录</h2><form class="card form" method="post"><h3>修改记录</h3>'
+            '<div class="row2"><label>航线<input name="route" required value="%s"></label>'
+            '<label>机型<input name="aircraft" value="%s"></label></div>'
+            '<div class="row2"><label>飞行分钟<input type="number" name="duration_min" min="1" required value="%d"></label>'
+            '<label>日期<input type="date" name="flight_date" value="%s"></label></div>'
+            '<label>备注<input name="remark" value="%s"></label>'
+            '<button class="btn" type="submit">保存</button></form>'
+            '<div style="margin:12px 0"><a class="btn small ghost" href="/flights">← 返回飞行记录</a></div>'
+            % (esc_html(f['route']), esc_html(f['aircraft'] or ''), f['duration_min'], esc_html(f['flight_date']), esc_html(f['remark'] or '')))
+    return render(html, '编辑飞行记录')
+
+
+# ---------------- 工具 ----------------
+
+@app.route('/sun')
+def sun_page():
+    html = r"""<h2 class="pagetitle">日出日落计算器</h2>
+<p class="pagesub">根据经纬度和日期估算日出日落时间（UTC）</p>
+<div class="card form"><h3>输入</h3>
+<div class="row2"><label>纬度（北纬为正）<input id="sunLat" type="number" step="any" value="30.59"></label>
+<label>经度（东经为正）<input id="sunLon" type="number" step="any" value="114.21"></label></div>
+<label>日期<input id="sunDate" type="date"></label>
+<div class="actions"><button class="btn" id="sunGo" type="button">计算</button></div>
+<div class="rawbox" id="sunOut" style="margin-top:12px">—</div>
+<p class="muted" style="font-size:12px">结果按标准算法估算，仅作模拟参考；极昼/极夜地区会提示无日出或日落。</p></div>
+<script>
+(function(){
+  function el(id){return document.getElementById(id);}
+  var R=Math.PI/180;
+  function dayOfYear(d){var s=new Date(d.getFullYear(),0,0); return Math.floor((d-s)/86400000);}
+  function calc(lat,lon,date,rise){
+    var N=dayOfYear(date), lngHour=lon/15;
+    var t=N+((rise?6:18)-lngHour)/24;
+    var M=0.9856*t-3.289;
+    var L=M+1.916*Math.sin(M*R)+0.020*Math.sin(2*M*R)+282.634;
+    L=((L%360)+360)%360;
+    var RA=Math.atan(0.91764*Math.tan(L*R))/R; RA=((RA%360)+360)%360;
+    var Lq=Math.floor(L/90)*90, RAq=Math.floor(RA/90)*90; RA=(RA+Lq-RAq)/15;
+    var sinDec=0.39782*Math.sin(L*R), cosDec=Math.cos(Math.asin(sinDec));
+    var cosH=(Math.cos(90.833*R)-sinDec*Math.sin(lat*R))/(cosDec*Math.cos(lat*R));
+    if(cosH>1) return null; if(cosH<-1) return 0;
+    var H=(rise?360-Math.acos(cosH)/R:Math.acos(cosH)/R)/15;
+    var T=H+RA-0.06571*t-6.622;
+    return ((T-lngHour)%24+24)%24;
+  }
+  function hhmm(h){if(h===null) return '极夜（无）'; if(h===0) return '极昼（全天）'; var m=Math.round(h*60); return ('0'+Math.floor(m/60)).slice(-2)+':'+('0'+(m%60)).slice(-2);}
+  el('sunGo').onclick=function(){
+    var lat=parseFloat(el('sunLat').value), lon=parseFloat(el('sunLon').value);
+    var ds=el('sunDate').value; var d=ds?new Date(ds+'T00:00:00'):new Date();
+    if(isNaN(lat)||isNaN(lon)){el('sunOut').textContent='请输入正确的经纬度'; return;}
+    var a=calc(lat,lon,d,true), b=calc(lat,lon,d,false);
+    el('sunOut').textContent='日出 UTC '+hhmm(a)+' ｜ 日落 UTC '+hhmm(b)+' ｜（地方平太阳时：日出 '+hhmm(a===null?null:a+lon/15)+'，日落 '+hhmm(b===null?null:b+lon/15)+'）';
+  };
+  el('sunDate').value=new Date().toISOString().slice(0,10);
+})();
+</script>"""
+    return render(html, '日出日落')
+
+
+@app.route('/moon')
+def moon_page():
+    html = r"""<h2 class="pagetitle">月相计算器</h2>
+<p class="pagesub">估算当前月相和照亮比例</p>
+<div class="card" style="text-align:center"><div id="moonEmoji" style="font-size:64px">🌙</div>
+<div id="moonOut" class="rawbox" style="margin-top:10px">—</div>
+<p class="muted" style="font-size:12px">月相按简单朔望周期估算，仅供参考。</p></div>
+<script>
+(function(){
+  var ref=Date.UTC(2000,0,6,18,14);
+  var syn=29.530588853;
+  var now=new Date();
+  var days=(now.getTime()-ref)/86400000;
+  var age=((days%syn)+syn)%syn;
+  var illum=(1-Math.cos(2*Math.PI*age/syn))/2*100;
+  var names=[[1.845,'新月 🌑'],[7.38,'蛾眉月 🌒'],[9.22,'上弦月 🌓'],[16.61,'盈凸月 🌔'],[18.46,'满月 🌕'],[22.15,'亏凸月 🌖'],[25.84,'下弦月 🌗'],[29.53,'残月 🌘']];
+  var name=''; for(var i=0;i<names.length;i++){ if(age<names[i][0]){name=names[i][1]; break;} }
+  document.getElementById('moonEmoji').textContent=name.split(' ')[1]||'🌙';
+  document.getElementById('moonOut').textContent='月龄约 '+age.toFixed(1)+' 天 ｜ '+name+' ｜ 照亮比例约 '+illum.toFixed(0)+'%';
+})();
+</script>"""
+    return render(html, '月相')
+
+
+@app.route('/metarbatch')
+def metarbatch_page():
+    html = r"""<h2 class="pagetitle">批量 METAR 解码</h2>
+<p class="pagesub">每行一条 METAR，一次解码多条</p>
+<div class="card form"><h3>输入报文</h3>
+<label>METAR 列表（每行一条）<textarea id="mbIn" rows="6" placeholder="METAR ZBAA 281430Z VRB01MPS CAVOK M04/M12 Q1027 NOSIG&#10;METAR ZHHH 281500Z 04003MPS 9999 SCT030 12/06 Q1024"></textarea></label>
+<div class="actions"><button class="btn" id="mbGo" type="button">批量解码</button></div></div>
+<div id="mbOut"></div>
+<script>
+(function(){
+  function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function temp(x){var neg=x.charAt(0)==='M'; var v=Number(neg?x.slice(1):x); return neg?-v:v;}
+  function dec(raw){
+    var tk=raw.toUpperCase().trim().split(/\s+/); var st='',tm='',wind='',vis='',clouds=[],t='',d='',q='',wx=[],i,x,m;
+    for(i=0;i<tk.length;i++){
+      x=tk[i];
+      if(/^[A-Z]{4}$/.test(x)&&!st){st=x;continue;}
+      if(/^\d{6}Z$/.test(x)){tm=x;continue;}
+      if((m=x.match(/^(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?(KT|MPS)$/))){wind=m[1]+'° '+m[2]+' '+(m[4]==='MPS'?'m/s':'kt')+(m[3]?' 阵风'+m[3]:'');continue;}
+      if(x==='CAVOK'){vis='CAVOK(≥10km)';continue;}
+      if(/^\d{4}$/.test(x)&&!vis){vis=(Number(x)===9999?'≥10km':x+'m');continue;}
+      if(/^(FEW|SCT|BKN|OVC)\d{3}/.test(x)){clouds.push(x);continue;}
+      if(/^(NSC|NCD|SKC|CLR)$/.test(x)){clouds.push('无云');continue;}
+      if((m=x.match(/^(M?\d{2})\/(M?\d{2})$/))){t=temp(m[1]);d=temp(m[2]);continue;}
+      if((m=x.match(/^Q(\d{4})$/))){q=m[1]+'hPa';continue;}
+      if(/^[-+]?(TS|SH|FZ)?(RA|SN|DZ|FG|BR|HZ|TS|GR)+$/.test(x)){wx.push(x);continue;}
+    }
+    return st+' '+(tm||'--')+' ｜ 风 '+(wind||'--')+' ｜ 能见度 '+(vis||'--')+' ｜ 云 '+(clouds.join(',')||'--')+
+      ' ｜ 温度 '+(t===''?'--':t+'°C')+'/'+(d===''?'--':d+'°C')+' ｜ 气压 '+(q||'--')+(wx.length?' ｜ 天气 '+wx.join(' '):'');
+  }
+  document.getElementById('mbGo').onclick=function(){
+    var lines=(document.getElementById('mbIn').value||'').split('\n').map(function(x){return x.trim();}).filter(Boolean);
+    var box=document.getElementById('mbOut');
+    if(!lines.length){box.innerHTML='<div class="card"><p class="muted">请输入至少一行 METAR</p></div>';return;}
+    box.innerHTML='<div class="card">'+lines.map(function(l){return '<div class="rawbox" style="margin-bottom:8px">'+esc(dec(l))+'</div>';}).join('')+'</div>';
+  };
+})();
+</script>"""
+    return render(html, '批量 METAR')
+
+
+@app.route('/tafdec')
+def tafdec_page():
+    html = r"""<h2 class="pagetitle">TAF 解码器</h2>
+<p class="pagesub">把 TAF 预报拆成可读的片段</p>
+<div class="card form"><h3>输入 TAF</h3>
+<label>TAF 报文<textarea id="tafIn" rows="3" placeholder="TAF ZBAA 281100Z 2812/2918 33010G20KT 9999 SCT030 TEMPO 2814/2818 4000 -RA BKN020"></textarea></label>
+<div class="actions"><button class="btn" id="tafGo" type="button">解码</button></div></div>
+<div id="tafOut"></div>
+<p class="muted" style="font-size:12px">本解码器只解析常见 TAF 代码，复杂报文请以原始 TAF 为准，仅作模拟参考。</p>
+<script>
+(function(){
+  function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  var dirs=['北','东北','东','东南','南','西南','西','西北'];
+  function desc(tok){
+    var m;
+    if((m=tok.match(/^(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?(KT|MPS)$/))) return '风：'+(m[1]==='VRB'?'不定向':m[1]+'° '+dirs[Math.round((Number(m[1])%360)/45)%8])+' '+m[2]+(m[4]==='MPS'?' m/s':' kt')+(m[3]?' 阵风 '+m[3]:'');
+    if(tok==='CAVOK') return 'CAVOK：能见度≥10km，无重要天气';
+    if(/^\d{4}$/.test(tok)) return '能见度：'+(Number(tok)===9999?'≥10km':tok+' 米');
+    if((m=tok.match(/^(FEW|SCT|BKN|OVC)(\d{3})/))) return '云：'+({'FEW':'少云','SCT':'疏云','BKN':'多云','OVC':'阴云'}[m[1]])+' 云底 '+Number(m[2])*100+' 英尺';
+    if(/^(NSC|NCD|SKC|CLR)$/.test(tok)) return '云：无重要云层';
+    if(/^[-+]?(TS|SH|FZ)?(RA|SN|DZ|FG|BR|HZ|TS|GR)+$/.test(tok)) return '天气现象：'+tok;
+    if(/^(TEMPO|BECMG|INTER)$/.test(tok)) return '变化时段：'+tok;
+    if((m=tok.match(/^(\d{2})(\d{2})\/(\d{2})(\d{2})$/))) return '时段：'+m[1]+'日'+m[2]+'时 → '+m[3]+'日'+m[4]+'时 (UTC)';
+    if((m=tok.match(/^(\d{2})(\d{4})Z$/))) return '发布时间：'+m[1]+'日 '+m[2]+' UTC';
+    return null;
+  }
+  document.getElementById('tafGo').onclick=function(){
+    var raw=(document.getElementById('tafIn').value||'').toUpperCase().trim();
+    var box=document.getElementById('tafOut');
+    if(!raw){box.innerHTML='<div class="card"><p class="muted">请输入 TAF 报文</p></div>';return;}
+    var tk=raw.split(/\s+/); var st=''; var items=[];
+    tk.forEach(function(t){
+      if(/^[A-Z]{4}$/.test(t)&&!st&&t!=='TAF'&&t!=='AMD'&&t!=='COR'){st=t; items.push(['机场','<b>'+esc(t)+'</b>']); return;}
+      var d=desc(t); if(d) items.push(['',esc(d)]);
+    });
+    var preview=tk.map(function(t){ var d=desc(t); return d?('<div style="margin:4px 0"><span class="code">'+esc(t)+'</span> → '+esc(d)+'</div>'):''; }).join('');
+    box.innerHTML='<div class="card"><h3>'+esc(st||'TAF')+' 解码</h3>'+(preview||'<p class="muted">未能解析出已知字段</p>')+'<p class="muted" style="font-size:12px">原始报文：'+esc(raw)+'</p></div>';
+  };
+})();
+</script>"""
+    return render(html, 'TAF 解码')
+
+
+@app.route('/runway')
+def runway_page():
+    html = r"""<h2 class="pagetitle">跑道号与航向换算</h2>
+<p class="pagesub">跑道编号 ↔ 磁航向 ↔ 反向跑道</p>
+<div class="card form"><h3>输入跑道号</h3>
+<div class="row2"><label>跑道号（1~36）<input id="rwNo" type="number" min="1" max="36" value="17"></label>
+<label>方位（可选）<select id="rwSuf"><option value="">无</option><option>L</option><option>C</option><option>R</option></select></label></div>
+<div class="actions"><button class="btn" id="rwGo" type="button">换算</button></div>
+<div class="rawbox" id="rwOut" style="margin-top:12px">—</div></div>
+<div class="card"><h3>说明</h3><p class="muted">跑道号 = 磁航向 / 10（四舍五入）。反向跑道号 = (原号 + 18 - 1) % 36 + 1；例如 17 → 35。</p></div>
+<script>
+(function(){
+  function el(id){return document.getElementById(id);}
+  el('rwGo').onclick=function(){
+    var n=parseInt(el('rwNo').value,10), suf=el('rwSuf').value, out=el('rwOut');
+    if(!(n>=1&&n<=36)){out.textContent='跑道号必须在 1~36 之间'; return;}
+    var hdg=n*10, rev=((n+17)%36)+1;
+    out.textContent='跑道 '+n+suf+' → 磁航向约 '+hdg+'° ｜ 反向跑道 '+rev+(suf==='L'?'R':suf==='R'?'L':suf)+'（磁航向约 '+rev*10+'°）';
+  };
+})();
+</script>"""
+    return render(html, '跑道航向')
+
+
+@app.route('/magvar')
+def magvar_page():
+    html = r"""<h2 class="pagetitle">磁差换算</h2>
+<p class="pagesub">真航向 ↔ 磁航向 换算</p>
+<div class="card form"><h3>输入</h3>
+<div class="row2"><label>航向（度）<input id="mvHdg" type="number" step="any" value="360"></label>
+<label>磁差（度，东磁差为正，西磁差为负）<input id="mvVar" type="number" step="any" value="-5"></label></div>
+<label>换算方向<select id="mvDir"><option value="t2m">真航向 → 磁航向</option><option value="m2t">磁航向 → 真航向</option></select></label>
+<div class="actions"><button class="btn" id="mvGo" type="button">计算</button></div>
+<div class="rawbox" id="mvOut" style="margin-top:12px">—</div></div>
+<div class="card"><h3>记忆口诀</h3><p class="muted">东磁差：磁航向 = 真航向 − 磁差；西磁差：磁航向 = 真航向 + 磁差（东减西加）。反向换算真航向 = 磁航向 + 磁差（东加西减）。</p></div>
+<script>
+(function(){
+  function el(id){return document.getElementById(id);}
+  function norm(x){return ((x%360)+360)%360;}
+  el('mvGo').onclick=function(){
+    var h=parseFloat(el('mvHdg').value), v=parseFloat(el('mvVar').value), out=el('mvOut');
+    if(isNaN(h)||isNaN(v)){out.textContent='请输入正确的数值'; return;}
+    if(el('mvDir').value==='t2m'){ out.textContent='真航向 '+Math.round(norm(h))+'° → 磁航向 '+Math.round(norm(h-v))+'°'; }
+    else { out.textContent='磁航向 '+Math.round(norm(h))+'° → 真航向 '+Math.round(norm(h+v))+'°'; }
+  };
+})();
+</script>"""
+    return render(html, '磁差换算')
+
+
+@app.route('/mach')
+def mach_page():
+    html = r"""<h2 class="pagetitle">马赫数换算器</h2>
+<p class="pagesub">马赫数 ↔ 真空速（按当地温度）</p>
+<div class="card form"><h3>输入</h3>
+<div class="row2"><label>马赫数<input id="mcMach" type="number" step="any" value="0.78"></label>
+<label>当地温度（°C）<input id="mcTemp" type="number" step="any" value="-50"></label></div>
+<div class="actions"><button class="btn" id="mcGo" type="button">换算</button></div>
+<div class="rawbox" id="mcOut" style="margin-top:12px">—</div></div>
+<div class="card"><h3>说明</h3><p class="muted">音速 a ≈ 331.3 × √(1 + T/273.15) m/s；TAS = Mach × a。供模拟参考。</p></div>
+<script>
+(function(){
+  function el(id){return document.getElementById(id);}
+  el('mcGo').onclick=function(){
+    var m=parseFloat(el('mcMach').value), t=parseFloat(el('mcTemp').value), out=el('mcOut');
+    if(!(m>0)||isNaN(t)){out.textContent='请输入正确的数值'; return;}
+    var a=331.3*Math.sqrt(1+t/273.15);
+    var tas=a*m;
+    out.textContent='音速约 '+a.toFixed(1)+' m/s（'+Math.round(a*1.94384)+' 节）｜ 真空速 TAS 约 '+Math.round(tas*1.94384)+' 节（'+Math.round(tas*3.6)+' km/h）';
+  };
+})();
+</script>"""
+    return render(html, '马赫数换算')
+
+
+@app.route('/challenge')
+def challenge_page():
+    import json as _json
+    aps = [{'icao': a['icao'], 'name': a['name']} for a in CHY_AIRPORTS if a['lat'] is not None]
+    data = {'aps': aps, 'acs': list(FLEET_BURN.keys())}
+    html = ('<h2 class="pagetitle">随机飞行挑战</h2><p class="pagesub">随机生成一条挑战，练练手</p>'
+            '<div class="card" id="chBox"><p class="muted">点击下方按钮生成挑战</p></div>'
+            '<div class="no-print" style="text-align:center;margin:12px 0 24px"><button class="btn" id="chGo" type="button">随机挑战</button></div>'
+            '<div class="card"><h3>挑战内容</h3><p class="muted">随机机型、航线、高度和条件，完成后可以自己提交飞行记录（不计入积分时请遵守规则）。</p></div>'
+            '<script>var CHDATA=' + _json.dumps(data, ensure_ascii=False) + r''';
+document.getElementById('chGo').onclick=function(){
+  var ap=CHDATA.aps; function ri(a){return a[Math.floor(Math.random()*a.length)];}
+  var a=ri(ap), b=ri(ap); while(b.icao===a.icao){b=ri(ap);}
+  var ac=ri(CHDATA.acs); var alt=[6000,7800,8400,8900,9200,9800,10400][Math.floor(Math.random()*7)];
+  var wx=['晴朗','多云','侧风 10 节','小雨','低能见度','阵风 15 节'][Math.floor(Math.random()*6)];
+  document.getElementById('chBox').innerHTML='<h3>'+a.icao+' → '+b.icao+'</h3>'+
+    '<p>机型：<b>'+ac+'</b> ｜ 巡航高度：<b>'+alt+' 米</b> ｜ 条件：<b>'+wx+'</b></p>'+
+    '<p class="muted">'+a.name+' → '+b.name+'</p>';
+};</script>''')
+    return render(html, '随机挑战')
+
+
+@app.route('/emergency')
+def emergency_page():
+    html = ('<h2 class="pagetitle">应急程序速查</h2><p class="pagesub">常见紧急情况处置要点（模拟参考）</p>'
+            '<div class="card"><h3>应答机紧急代码</h3><table class="tbl"><thead><tr><th>代码</th><th>含义</th></tr></thead><tbody>'
+            '<tr><td><b>7500</b></td><td>非法干扰（劫机）</td></tr><tr><td><b>7600</b></td><td>无线电通信失效</td></tr>'
+            '<tr><td><b>7700</b></td><td>紧急情况（General Emergency）</td></tr></tbody></table></div>'
+            '<div class="card"><h3>常见处置</h3>'
+            '<p><b>复飞：</b>不稳定进近、跑道占用、风切变警告时立即复飞，告知管制并说明意图。</p>'
+            '<p><b>失压：</b>戴氧气面罩、建立通信、下降至 10000 英尺或最低安全高度、备降。</p>'
+            '<p><b>发动机失效：</b>保持控制、识别故障发动机、执行检查单、联系管制申请备降。</p>'
+            '<p><b>风切变：</b>立即加满推力、按 Windshear Escape 指引操作、报告管制。</p>'
+            '<p><b>燃油紧急：</b>宣布 MAYDAY FUEL，请求优先着陆；不要持续盘旋转弯等待。</p>'
+            '<p><b>通信失效：</b>设置应答机 7600，按目视/仪表程序继续进近并在最近合适机场着陆。</p></div>'
+            '<div class="card"><h3>紧急呼叫用语</h3><p class="rawbox">MAYDAY, MAYDAY, MAYDAY, [呼号], [呼号], [呼号], [紧急情况], [意图], [位置/高度/航向], [其他信息]</p>'
+            '<p class="muted" style="font-size:12px">以上仅为模拟飞行知识速查，不构成真实飞行操作依据。</p></div>')
+    return render(html, '应急程序')
+
+
+@app.route('/clouds')
+def clouds_page():
+    rows = [('CI', '卷云', '高云，丝状；天气晴好'), ('CS', '卷层云', '高云，薄幕状；常预示天气变化'),
+            ('CC', '卷积云', '高云，鱼鳞状'), ('AC', '高积云', '中云，扁圆/波状'), ('AS', '高层云', '中云，灰白幕状'),
+            ('SC', '层积云', '低云，团块/条状'), ('ST', '层云', '低云，均匀灰白'), ('NS', '雨层云', '低云，连续降水'),
+            ('CU', '积云', '对流云，晴好天气常见'), ('CB', '积雨云', '雷暴云，伴强降水/闪电/风切变')]
+    crow = ''.join('<tr><td><b>%s</b></td><td>%s</td><td>%s</td></tr>' % (a, b, c) for a, b, c in rows)
+    wx = [('RA', '雨'), ('SHRA', '阵雨'), ('TSRA', '雷雨'), ('DZ', '毛毛雨'), ('SN', '雪'), ('FG', '雾'), ('BR', '轻雾'),
+          ('HZ', '霾'), ('GR', '冰雹'), ('FZRA', '冻雨'), ('VCSH', '附近阵雨'), ('TEMPO', '短时变化'), ('BECMG', '逐渐变化')]
+    wrow = ''.join('<tr><td><span class="code">%s</span></td><td>%s</td></tr>' % (a, b) for a, b in wx)
+    html = ('<h2 class="pagetitle">云型与天气现象速查</h2><p class="pagesub">云属缩写与 METAR 常见天气代码</p>'
+            '<div class="card"><h3>云属</h3><table class="tbl"><thead><tr><th>缩写</th><th>云名</th><th>特征</th></tr></thead><tbody>' + crow + '</tbody></table></div>'
+            '<div class="card"><h3>天气代码</h3><table class="tbl"><thead><tr><th>代码</th><th>含义</th></tr></thead><tbody>' + wrow + '</tbody></table></div>')
+    return render(html, '云型天气')
+
+
+# ---------------- 管理员导出 / 通知 / 添加成员 / 全站动态 ----------------
+
+def _csvq(x):
+    return '"' + str(x or '').replace('"', '""') + '"'
+
+
+@app.route('/admin/export')
+@admin_required
+def admin_export_page():
+    db = get_db()
+    counts = {
+        'members': db.execute('SELECT COUNT(*) c FROM users').fetchone()['c'],
+        'flights': db.execute('SELECT COUNT(*) c FROM flights').fetchone()['c'],
+        'points': db.execute('SELECT COUNT(*) c FROM points_log').fetchone()['c'],
+        'events': db.execute('SELECT COUNT(*) c FROM events').fetchone()['c'],
+    }
+    html = ('<h2 class="pagetitle">导出中心</h2><p class="pagesub">管理员数据导出</p>'
+            '<div class="card"><h3>CSV 导出</h3><div class="chips">'
+            '<a class="chip" href="/admin/export/members">成员（%d）</a>'
+            '<a class="chip" href="/admin/export/events">活动报名（%d 场）</a>'
+            '<a class="chip" href="/admin/export/ranking">飞行排名</a>'
+            '<a class="chip" href="/admin/export/points">积分流水（%d 条）</a>'
+            '<a class="chip" href="/admin/export/flights">飞行记录（%d 条）</a></div></div>'
+            '<div class="card"><h3>数据库</h3><p class="muted">完整 SQLite 数据库备份：</p>'
+            '<a class="btn" href="/admin/backup">下载数据库备份</a></div>'
+            '<div style="margin:12px 0"><a class="btn small ghost" href="/admin">← 管理后台</a></div>'
+            % (counts['members'], counts['events'], counts['points'], counts['flights']))
+    return render(html, '导出中心')
+
+
+@app.route('/admin/export/ranking')
+@admin_required
+def admin_export_ranking():
+    db = get_db()
+    rows = db.execute('SELECT u.username, u.role, COUNT(f.id) c, COALESCE(SUM(f.duration_min),0) s FROM users u'
+                      ' LEFT JOIN flights f ON f.user_id=u.id GROUP BY u.id ORDER BY s DESC, u.id').fetchall()
+    out = ['成员,角色,飞行次数,飞行分钟']
+    for r in rows:
+        out.append(','.join([_csvq(r['username']), _csvq(r['role']), _csvq(r['c']), _csvq(r['s'])]))
+    return Response('\ufeff' + '\n'.join(out), mimetype='text/csv; charset=utf-8',
+                    headers={'Content-Disposition': 'attachment; filename=chy_ranking.csv'})
+
+
+@app.route('/admin/export/points')
+@admin_required
+def admin_export_points():
+    db = get_db()
+    rows = db.execute('SELECT u.username, p.created_at, p.delta, p.reason FROM points_log p JOIN users u ON u.id=p.user_id ORDER BY p.id DESC').fetchall()
+    out = ['成员,时间,变动,原因']
+    for r in rows:
+        out.append(','.join([_csvq(r['username']), _csvq(r['created_at']), _csvq(r['delta']), _csvq(r['reason'])]))
+    return Response('\ufeff' + '\n'.join(out), mimetype='text/csv; charset=utf-8',
+                    headers={'Content-Disposition': 'attachment; filename=chy_points.csv'})
+
+
+@app.route('/admin/export/flights')
+@admin_required
+def admin_export_flights():
+    db = get_db()
+    rows = db.execute('SELECT u.username, f.flight_date, f.route, f.aircraft, f.duration_min, f.remark FROM flights f'
+                      ' JOIN users u ON u.id=f.user_id ORDER BY f.id DESC').fetchall()
+    out = ['成员,日期,航线,机型,分钟,备注']
+    for r in rows:
+        out.append(','.join([_csvq(r['username']), _csvq(r['flight_date']), _csvq(r['route']), _csvq(r['aircraft']),
+                             _csvq(r['duration_min']), _csvq(r['remark'])]))
+    return Response('\ufeff' + '\n'.join(out), mimetype='text/csv; charset=utf-8',
+                    headers={'Content-Disposition': 'attachment; filename=chy_flights.csv'})
+
+
+@app.route('/admin/notify', methods=['POST'])
+@admin_required
+def admin_notify():
+    scope = request.form.get('scope', 'all')
+    content = request.form.get('content', '').strip()[:200]
+    if not content:
+        flash('请填写通知内容', 'warn')
+        return redirect(url_for('admin_page'))
+    db = get_db()
+    if scope == 'all':
+        rows = db.execute('SELECT id FROM users').fetchall()
+    elif scope == 'admin':
+        rows = db.execute("SELECT id FROM users WHERE is_admin=1 OR role IN ('董事长','副董事长')").fetchall()
+    elif scope.startswith('role:'):
+        rows = db.execute('SELECT id FROM users WHERE role=?', (scope[5:],)).fetchall()
+    elif scope.startswith('pos:'):
+        rows = db.execute('SELECT id FROM users WHERE position=?', (scope[4:],)).fetchall()
+    else:
+        rows = []
+    for r in rows:
+        db.execute('INSERT INTO notifications(user_id,text,link,is_read,created_at) VALUES(?,?,?,0,?)',
+                   (r['id'], content, '', now_str()))
+    db.commit()
+    admin_log('定向通知（%s）' % scope, content[:60])
+    flash('已发送给 %d 名成员' % len(rows), 'ok')
+    return redirect(url_for('admin_page'))
+
+
+@app.route('/admin/add_member', methods=['POST'])
+@admin_required
+def admin_add_member():
+    db = get_db()
+    username = request.form.get('username', '').strip().upper()
+    pw = request.form.get('password', '')
+    pos = request.form.get('position', '成员').strip() or '成员'
+    if not username.startswith('CHY') or len(username) < 5:
+        flash('呼号必须以 CHY 开头（CHY + 至少 2 位）', 'warn')
+    elif len(pw) < 6:
+        flash('密码至少 6 位', 'warn')
+    elif db.execute('SELECT 1 FROM users WHERE username=?', (username,)).fetchone():
+        flash('该呼号已存在', 'warn')
+    else:
+        cur = db.execute(
+            'INSERT INTO users(username,email,password_hash,role,position,company_id,callsign,created_at,is_admin)'
+            ' VALUES(?,?,?,?,?,1,?,?,0)',
+            (username, username.lower() + '@chy.local', hash_password(pw), '成员', pos, username, now_str()))
+        db.execute('UPDATE users SET invite_code=? WHERE id=?', (new_invite_code(db), cur.lastrowid))
+        db.commit()
+        admin_log('添加成员', username)
+        flash('已添加成员 %s（初始密码 %s）' % (username, pw), 'ok')
+    return redirect(url_for('admin_page'))
+
+
+@app.route('/admin/feed')
+@admin_required
+def admin_feed():
+    db = get_db()
+    items = []
+    for r in db.execute('SELECT f.id, f.route, f.created_at, u.username, f.user_id FROM flights f JOIN users u ON u.id=f.user_id ORDER BY f.id DESC LIMIT 15').fetchall():
+        items.append((r['created_at'] or '', '<a href="/member/%d"><b>%s</b></a> 提交了飞行 <span class="code">%s</span>'
+                      % (r['user_id'], esc_html(r['username']), esc_html(r['route']))))
+    for r in db.execute('SELECT p.id, p.title, p.created_at, u.username, p.author_id FROM posts p LEFT JOIN users u ON u.id=p.author_id ORDER BY p.id DESC LIMIT 10').fetchall():
+        items.append((r['created_at'] or '', '<a href="/member/%s">%s</a> 发布了 <a href="/posts/%d">%s</a>'
+                      % (r['author_id'] or 0, esc_html(r['username'] or '管理员'), r['id'], esc_html(r['title']))))
+    for r in db.execute('SELECT t.id, t.title, t.created_at, u.username, t.user_id FROM forum_threads t LEFT JOIN users u ON u.id=t.user_id ORDER BY t.id DESC LIMIT 10').fetchall():
+        items.append((r['created_at'] or '', '<a href="/member/%s">%s</a> 发起讨论 <a href="/forum/%d">%s</a>'
+                      % (r['user_id'] or 0, esc_html(r['username'] or '—'), r['id'], esc_html(r['title']))))
+    for r in db.execute('SELECT id, username, created_at FROM users ORDER BY id DESC LIMIT 10').fetchall():
+        items.append((r['created_at'] or '', '👤 新成员 <a href="/member/%d">%s</a> 加入' % (r['id'], esc_html(r['username']))))
+    items.sort(key=lambda x: x[0], reverse=True)
+    rows = ''.join('<div class="task"><div class="muted" style="font-size:12px">%s</div><div>%s</div></div>' % (ts[:16], txt)
+                   for ts, txt in items[:40])
+    html = ('<h2 class="pagetitle">全站动态</h2><p class="pagesub">成员最近飞行、公告、讨论和注册</p>'
+            + (rows or '<p class="empty">暂无动态</p>')
+            + '<div style="margin:12px 0"><a class="btn small ghost" href="/admin">← 管理后台</a></div>')
+    return render(html, '全站动态')
+
+
+@app.route('/posts/<int:pid>/edit', methods=['GET', 'POST'])
+@login_required
+def post_edit(pid):
+    db = get_db()
+    u = current_user()
+    if not is_manager(u):
+        flash('无权编辑', 'warn')
+        return redirect(url_for('post_detail', pid=pid))
+    p = db.execute('SELECT * FROM posts WHERE id=?', (pid,)).fetchone()
+    if not p:
+        flash('内容不存在', 'warn')
+        return redirect(url_for('home'))
+    if request.method == 'POST':
+        title = request.form.get('title', '').strip()[:120]
+        body = request.form.get('body', '').strip()[:8000]
+        kind = request.form.get('kind', 'announcement')
+        if kind not in ('announcement', 'update'):
+            kind = p['kind']
+        if title and body:
+            db.execute('UPDATE posts SET title=?, body=?, kind=? WHERE id=?', (title, body, kind, pid))
+            db.commit()
+            admin_log('编辑公告/更新', title)
+            flash('已保存', 'ok')
+            return redirect(url_for('post_detail', pid=pid))
+        flash('标题和内容不能为空', 'warn')
+    opts = ('<option value="announcement"%s>公告</option><option value="update"%s>游戏更新通知</option>'
+            % (' selected' if p['kind'] == 'announcement' else '', ' selected' if p['kind'] == 'update' else ''))
+    html = ('<h2 class="pagetitle">编辑内容</h2><form class="card form" method="post"><h3>编辑</h3>'
+            '<label>标题<input name="title" required value="%s"></label>'
+            '<label>类型<select name="kind">%s</select></label>'
+            '<label>正文（支持 **加粗**、*斜体*、`代码`、[文字](链接) 和换行）<textarea name="body" rows="10" required>%s</textarea></label>'
+            '<button class="btn" type="submit">保存</button></form>'
+            '<div style="margin:12px 0"><a class="btn small ghost" href="/posts/%d">← 返回</a></div>'
+            % (esc_html(p['title']), opts, esc_html(p['body']), pid))
+    return render(html, '编辑内容')
+
+
+FEATURE_HELP = [
+    ('一、账号与个人', [
+        ('注册 / 登录', '在「注册」页填写 CHY 开头的呼号（如 CHY123）、密码，可选邮箱和邀请码；注册后默认「成员」，由管理员分配职位。登录用呼号或邮箱 + 密码。'),
+        ('忘记密码', '登录页点「忘记密码」，按提示用注册邮箱/呼号重置；也可以在「帮助中心」联系管理员。'),
+        ('编辑资料', '「我的」→「编辑资料」：改昵称、城市、最爱机型、所属分公司、个人简介、个人签名、月度飞行目标。'),
+        ('头像上传', '编辑资料页「头像」卡片上传 png/jpg/jpeg/webp 图片，会显示在个人中心、成员列表和成员主页。'),
+        ('修改邮箱', '编辑资料页「修改邮箱」填新邮箱和当前密码，确认后保存。'),
+        ('个人签名', '编辑资料页填写，最多 80 字，显示在个人中心和成员主页。'),
+        ('登录记录', '个人中心「最近登录」显示最近 8 次登录时间。'),
+        ('导出个人数据', '个人中心「导出个人数据」下载 JSON，包含资料、飞行记录、签到、任务、涂装和讨论。'),
+        ('邀请好友', '个人中心或「邀请好友」页查看你的邀请码/链接；好友注册时填写邀请码，你 +20 分、好友 +10 分。'),
+        ('积分转赠', '「积分明细」页「积分转赠」：填对方呼号和 1~100 分即可转赠，双方都会收到通知。'),
+        ('个人名片', '「个人名片」生成可打印的飞行员名片（呼号、职位、等级、积分、飞行数据）。'),
+        ('飞行证书', '「飞行证书」生成可打印的证书，含呼号、职位、等级、飞行次数和时长。'),
+        ('月度飞行报告', '「月度飞行报告」查看本月飞行次数、时长、常飞航线、常用机型和近 6 个月统计。'),
+        ('飞行日历', '「飞行日历」用月历显示本月哪些天飞了、飞了多少分钟。'),
+        ('我的动态', '「我的动态」汇总你最近的飞行、任务、活动、讨论、涂装等记录。'),
+        ('成就徽章', '「成就徽章」显示已获得/未获得的徽章和进度。'),
+        ('我的收藏', '「我的收藏」汇总收藏的涂装和讨论帖，可取消收藏。'),
+        ('我的关注', '「我的关注」列出你关注的成员，可取消关注；成员主页点「关注」即可关注。'),
+        ('关注动态', '「关注动态」显示你关注的成员最近的飞行、发帖和讨论。'),
+        ('通知中心', '菜单「通知」汇总点赞、评论、回复、申请结果、留言等提醒；未读有数字红点，打开后清空未读。'),
+        ('私信', '菜单「私信」可给任意成员发消息；收件箱/已发送里可以删除消息。'),
+        ('每日任务', '菜单「每日任务」：每天完成签到、提交飞行记录、发帖/回复三项后可领 10 积分。'),
+        ('每日签到 / 补签', '「每日签到」每天 +5 分，连续签到额外 +1（最多 +5）；漏签昨天可用 10 积分在签到页「补签昨天」。'),
+        ('每日抽奖', '「每日抽奖」每天抽一次，随机获得 2~10 积分。'),
+        ('每日一题', '「每日一题」每天一道飞行知识选择题，选完立刻显示答案和解析。'),
+        ('积分明细与筛选', '「积分明细」查看每次积分变动，可按收入/支出和原因关键词筛选。'),
+        ('积分商城', '「积分商城」用积分兑换头衔（飞行达人、夜航专家、连飞之星等），头衔会显示在成员列表、个人中心和成员主页。'),
+        ('晋升申请', '「晋升申请」选择职位并填理由，管理员在后台审核；副驾驶及以上需要先通过晋升考试。'),
+        ('晋升考试', '「晋升考试」共 11 题，答对 8 题即通过，通过后才能申请副驾驶、机长等职位。'),
+        ('人气榜', '「排行榜 → 人气榜」按粉丝数和获赞数排名。'),
+        ('等级与积分规则', '积分达到门槛自动升级；具体积分获取方式见「积分明细」页的积分规则。'),
+    ]),
+    ('二、飞行与记录', [
+        ('飞行记录', '「飞行记录」提交航线、机型、分钟、日期和备注，获得 5 分 + 每满 30 分钟再 +2 分。'),
+        ('编辑飞行记录', '飞行记录每行「编辑」，可修改航线、机型、分钟、日期和备注（不重复加减积分）。'),
+        ('筛选飞行记录', '飞行记录页顶部搜索框可按航线、机型、备注或日期筛选。'),
+        ('删除飞行记录', '每行「删除」，会扣回提交时获得的积分。'),
+        ('打印飞行记录', '飞行记录页「打印」按钮打印历史记录（只打印内容，不打印菜单）。'),
+        ('导出飞行日志 CSV', '个人中心「导出飞行日志 CSV」下载自己的飞行记录。'),
+        ('月度飞行目标', '编辑资料设置每月目标分钟数，个人中心显示完成进度。'),
+        ('飞行足迹', '个人中心「飞行足迹」统计你飞过的机场代码和次数。'),
+        ('排行榜', '「排行榜」可从飞行时间、积分、飞行次数、签到天数、任务确认、涂装热榜、人气榜等维度查看排名。'),
+    ]),
+    ('三、合作与集团', [
+        ('分公司', '「分公司」页查看各分公司/基地和成员名单；管理员可添加、删除分公司，成员在编辑资料选择所属分公司。'),
+        ('合作伙伴', '「合作伙伴」页展示合作伙伴及官网链接、QQ 群号和加群链接；点「复制群号」复制 QQ 群号。'),
+        ('合作咨询', '「合作咨询」提交称呼、联系方式和合作内容；管理员在页面下方处理咨询记录。'),
+        ('合作伙伴/分公司管理', '管理员在「合作伙伴」「分公司」页顶部可添加；每个卡片有「编辑」「删除」按钮。'),
+        ('组织结构', '「组织结构」按董事长、副董事长、管理员、机长、副驾驶、管制、导航员、学员分组展示成员。'),
+        ('航司大事记', '「航司大事记」查看 CHY 国际航空集团的发展时间线。'),
+        ('关于', '「关于」查看航司简介、基地、机队和免责声明。'),
+        ('新手指南', '「新手指南」给出 7 步上手指引和常用功能快捷入口。'),
+    ]),
+    ('四、社区互动', [
+        ('公告 / 游戏更新通知', '菜单「公告」「游戏更新通知」查看内容；管理员可在后台发布。点标题进入详情页，可看评论、点赞、阅读数；管理员可置顶、举报、编辑。'),
+        ('公告/更新编辑', '管理员在详情页点「编辑」，可修改标题、类型和正文（支持简单 Markdown）。'),
+        ('评论与点赞', '详情页底部可以评论、点👍；评论也可以点赞，评论作者或管理员可以删除。'),
+        ('举报内容', '公告详情、涂装卡片、讨论帖底部有「举报」链接，填写原因提交；管理员后台「举报处理」可标记已处理。'),
+        ('讨论区', '菜单「讨论区」发起讨论（标题、标签、正文）；顶部可搜索、按最新/最热/最多回复排序、按标签筛选；草稿自动保存在本机浏览器。'),
+        ('讨论帖收藏 / 置顶', '帖子详情「收藏」可收藏（在「我的收藏」查看）；管理员可点「置顶」。'),
+        ('涂装展览', '「涂装展览」上传涂装（照片、标题、机型、说明）。每件涂装有作者链接、机型和标题标签、点赞/收藏/评论，作者或管理员可编辑/删除；顶部可搜索、按机型筛选、按最新/最热排序。'),
+        ('成员留言板', '成员主页「留言板」可以留言；留言作者、被留言成员或管理员可删除留言。'),
+        ('成员点赞', '成员主页点「👍 赞」给成员点赞；人气榜按粉丝/获赞排名。'),
+        ('成员按分公司筛选', '「成员」页支持按呼号/职位/等级搜索，以及按角色、分公司筛选。'),
+        ('站内投票', '菜单「投票」查看投票并投票（每人一次）；管理员可在同一页发起投票（问题 + 每行一个选项）。'),
+        ('连飞活动', '「连飞活动」查看/报名活动；管理员可发布活动；活动卡片可进入「详情 / 照片墙」上传活动照片；活动日历标出活动日期；管理员可导出报名名单 CSV。'),
+        ('站内搜索', '菜单「站内搜索」搜索公告、更新、讨论、涂装、成员等内容。'),
+        ('荣誉与排行', '排行榜、徽章、积分商城、头衔、证书等展示成员活跃度。'),
+    ]),
+    ('五、飞行工具', [
+        ('飞行计划', '「飞行计划」选择起降机场和机型、巡航高度，自动计算航路距离、燃油和时间；可保存到本机、复制分享链接，也可打印。'),
+        ('燃油计算', '「燃油计算」按机型、航程和备油计算所需燃油。'),
+        ('风分量计算', '「风分量计算」输入跑道方向和风速，算出顶风/顺风/侧风分量。'),
+        ('单位换算', '「单位换算」进行海里/公里、英尺/米、磅/公斤、节/公里每小时等换算。'),
+        ('世界时钟', '「世界时钟」显示多个机场所在城市的当地时间和日期。'),
+        ('电子登机牌', '「电子登机牌」生成模拟登机牌并可打印。'),
+        ('基地天气', '「基地天气」显示四个基地的 METAR/TAF/ATIS，可刷新。'),
+        ('自选机场天气', '基地天气页底部输入任意 4 位 ICAO 代码查询；可收藏机场，收藏列表保存在本机。'),
+        ('随机航线', '「随机航线」随机推荐一条航线，显示起降机场、距离和航路。'),
+        ('下降顶点 / 密度高度', '「下降顶点」计算下降开始距离；「密度高度」根据温度、气压和标高计算密度高度。'),
+        ('机型对比', '「机型对比」并排比较两款机型的载客、航程等参数。'),
+        ('METAR 解码 / 批量解码', '「METAR 解码」输入一条报文解码；「批量 METAR 解码」每行一条批量解码。'),
+        ('TAF 解码', '「TAF 解码器」拆解常见 TAF 报文（风、能见度、云、天气、时段等）。'),
+        ('预达时间 / 时区换算', '「预达时间」按起飞时间（UTC）和飞行时长算出到达 UTC 与当地时间，也可换算城市时区。'),
+        ('爬升顶点', '「爬升顶点」根据速度、爬升率和目标高度计算爬升距离和时间。'),
+        ('陆空通话短语', '菜单「陆空通话短语」包含标准陆空对话教学（9 章中英对照、字母读音）和常用短语速查。'),
+        ('知识问答', '「知识问答」11 道飞行知识选择题，自动判分并给出解释，可上榜。'),
+        ('机型座位图', '「座位图」查看 7 种机型的客舱座位布局。'),
+        ('数字读法转换', '「数字读法」把数字转成陆空通话读法（幺、两、拐、洞、九），附高度读法示例。'),
+        ('航空术语词典', '「航空词典」用关键词搜索 V1、ILS、QNH、CAVOK 等术语解释。'),
+        ('时间-速度-距离计算器', '「时间-速度-距离计算器」已知两项求第三项。'),
+        ('转弯半径计算器', '「转弯半径」根据真空速和坡度计算转弯率和转弯半径。'),
+        ('下滑道下降率计算器', '「下滑道下降率」根据地速和下滑角计算所需下降率。'),
+        ('风三角形计算器', '「风三角」根据航线、TAS 和高空风计算修正角、应飞航向和地速。'),
+        ('航班号生成器', '「航班号生成」随机生成 CHY 航班号，可复制。'),
+        ('机场距离计算器', '「机场距离」选择任意两个机场，计算大圆距离和预计时间。'),
+        ('日出日落 / 月相', '「日出日落」按经纬度日期计算日出日落 UTC；「月相」显示当前月相和照亮比例。'),
+        ('跑道号 / 航向换算', '「跑道号与航向」在跑道编号、磁航向和反向跑道之间换算。'),
+        ('磁差换算', '「磁差换算」在真航向和磁航向之间换算（东减西加）。'),
+        ('马赫数换算', '「马赫数换算」按马赫数和温度计算真空速。'),
+        ('随机飞行挑战', '「随机挑战」随机给出航线、机型、高度和天气条件。'),
+        ('飞行知识合集', '「飞行知识」查看全部飞行小知识。'),
+        ('机场快速查询', '「机场快速查询」按中文名/ICAO/IATA/区域筛选机场，查看标高、坐标等；详情里可收藏机场、写机场笔记（保存在本机）。'),
+        ('航图查看', '「航图查看」按 ICAO 搜索航图，图片可新窗口打开；航图可收藏，页面记录最近查看的航图。'),
+        ('收藏航图 / 收藏机场 / 机场笔记', '在航图或机场详情里点收藏；收藏和笔记保存在本机浏览器，换设备不同步。'),
+        ('终端服务', '「终端服务」输入 ICAO 查询 ATIS、METAR、TAF 等气象信息。'),
+        ('ATIS & PDC 清单', '「ATIS & PDC 清单」查看各机场 ATIS/PDC 说明。'),
+        ('资料库', '「资料库」查看集团发布的规则和资料。'),
+        ('机型大全', '「机型大全」按名称、制造商或典型航线搜索机型参数。'),
+        ('标准检查单', '「标准检查单」查看起飞前、滑行、起飞、巡航、进近、着陆、复飞和应急检查单。'),
+        ('应急程序速查', '「应急程序」速查 7500/7600/7700 和常见紧急情况处置。'),
+        ('云型与天气现象速查', '「云型与天气现象」速查云属缩写与 METAR 常见天气代码。'),
+        ('运行手册', '「运行手册」查看航司运行手册要点。'),
+        ('航空安全案例', '「航空安全案例」模拟飞行安全案例与经验。'),
+        ('航空史上的今天', '「航空史上的今天」按当天日期显示航空历史事件。'),
+        ('资源导航', '「资源导航」常用模拟飞行、航图、天气、社区网站链接。'),
+        ('站点地图', '「站点地图」按分类列出网站全部页面链接。'),
+    ]),
+    ('六、管理后台', [
+        ('数据概览', '管理后台顶部显示成员、飞行、涂装、签到、讨论、活动、反馈等统计。'),
+        ('发布公告 / 游戏更新通知', '管理后台或对应页面发布；公告和更新可置顶、评论、点赞、举报、编辑。'),
+        ('公告/更新编辑', '公告详情页「编辑」可修改标题、类型、正文。'),
+        ('发布飞行任务', '「执飞航线任务」页发布任务，成员确认呼号接任务。'),
+        ('发布连飞活动', '「连飞活动」页发布活动时间、航线、说明。'),
+        ('成员管理', '成员页/成员主页可修改角色、职位、权限，查看成员主页；成员主页管理员操作可调整积分、重置密码、封禁/解封、查看最近登录。'),
+        ('管理员调整积分', '成员主页管理操作填正负积分和原因，积分变动进流水并通知成员。'),
+        ('重置成员密码', '成员主页管理操作点「重置密码」，系统生成新密码并通知成员。'),
+        ('成员封禁 / 解封', '成员主页管理操作可封禁/解封账号；封禁后无法登录。'),
+        ('添加成员', '管理后台「添加成员」填呼号、初始密码、职位即可直接创建成员（无需邮箱）。'),
+        ('晋升申请处理', '管理后台「职位晋升申请」通过或拒绝，结果会通知成员。'),
+        ('问题反馈处理', '管理后台「问题反馈处理」查看、回复、标记处理状态。'),
+        ('举报处理', '管理后台「举报处理」查看待处理举报并标记已处理。'),
+        ('首页通知横幅', '管理后台「首页通知横幅」设置内容（留空关闭），全站顶部显示。'),
+        ('全站通知群发', '管理后台「全站通知群发」给所有成员发站内通知。'),
+        ('定向通知', '管理后台「定向通知」按全部/管理员/董事长/副董事长/机长/副驾驶/学员发送通知。'),
+        ('资料文件上传/删除', '「资料文件」页管理员上传文件、删除上传的文件；静态规则文件也在该页。'),
+        ('合作伙伴 / 分公司 / 合作咨询管理', '见「三、合作与集团」说明。'),
+        ('管理员操作日志', '管理后台「管理员操作日志」显示最近 30 条管理员操作。'),
+        ('导出中心', '管理后台「导出中心」导出成员 CSV、活动报名 CSV、飞行排名 CSV、积分流水 CSV、飞行记录 CSV 和数据库备份。'),
+        ('数据库备份', '管理后台「数据库备份」下载 SQLite 数据库完整备份。'),
+        ('全站动态', '管理后台「全站动态」查看成员最近的飞行、公告、讨论、注册动态。'),
+        ('发起投票', '「投票」页管理员表单发布投票。'),
+    ]),
+    ('七、其它', [
+        ('深色模式', '菜单「切换深色模式」切换浅色/深色主题，选择保存在本机。'),
+        ('手机底部导航', '手机端页面底部有 首页/成员/公告/航图/我的 快捷导航。'),
+        ('返回顶部', '滚动超过 400px 后右下角出现 ↑ 按钮。'),
+        ('顶栏 UTC 时钟', '顶栏显示当前 UTC 时间。'),
+        ('站内搜索', '菜单「站内搜索」搜索公告、更新、讨论、涂装、成员。'),
+        ('常见问题', '「常见问题」查看常见使用问题。'),
+        ('更新日志', '「更新日志」查看网站功能和版本更新记录。'),
+        ('免责声明与隐私说明', '页脚「隐私说明」说明网站定位、数据存储和第三方接口。'),
+        ('公告 RSS', '访问 /feed 订阅公告与更新的 RSS。'),
+        ('功能帮助', '本页：功能使用说明；首页也有「功能帮助与使用说明」入口。'),
+    ]),
+]
+
+
+@app.route('/features')
+def features_page():
+    cards = []
+    for cat, items in FEATURE_HELP:
+        rows = ''.join('<details class="faq"><summary><b>%s</b></summary><p>%s</p></details>'
+                       % (esc_html(n), how) for n, how in items)
+        cards.append('<div class="card"><h3>%s</h3>%s</div>' % (esc_html(cat), rows))
+    html = ('<h2 class="pagetitle">功能帮助</h2>'
+            '<p class="pagesub">本站目前共有 <b>200</b> 项功能 · 下面是各项功能的使用方法</p>'
+            '<div class="card"><p class="muted">用页面右上角的「三条扛」菜单或手机底部导航进入各功能。'
+            '遇到问题可在「帮助中心」反馈，或私信管理员 CHY9921。</p></div>'
+            + ''.join(cards))
+    return render(html, '功能帮助')
+
+
+
+# ---------------- 内容与学习 ----------------
+
+@app.route('/checklists')
+def checklists_page():
+    sections = [
+        ('起飞前检查（模拟简化）', ['驾驶舱准备：电瓶、APU、液压增压', 'FMS：航线、离场、巡航高度、备降场', '气象：METAR/TAF、起飞着陆风、备降天气', '燃油：计划油量 + 备油 + 滑行油', '配载：重量、重心、舱单', '应急：应答机 7000、紧急设备检查']),
+        ('滑行检查', ['滑行灯开、防冰按需', '刹车和转向测试', '确认滑行路线和跑道', '监听地面/塔台频率', '进入跑道前完成起飞前检查单']),
+        ('起飞检查', ['着陆灯/频闪灯/起飞灯', '应答机 7000/自动', '起飞许可与跑道核实', '起飞推力稳定后开始滑跑', '达到 V1 后继续起飞，抬轮至 V2']),
+        ('爬升 / 巡航', ['收起落架、检查增压', '起飞后离场程序、联系进近', '爬升到巡航高度，调定气压基准', '燃油平衡与巡航检查', '与管制保持守听']),
+        ('下降 / 进近', ['进近简令：跑道、复飞、备降、天气', '设置气压基准、高度和速度限制', '进入 STAR 或接受引导', '稳定进近条件：进近构型、速度、下滑道、推力稳定', '不稳定时立即复飞']),
+        ('着陆', ['建立盲降或目视进近', '跑道目视、风速、复飞计划', '接地后减速、扰流板、反推按需', '脱离跑道并报告', '联系地面滑行至停机位']),
+        ('复飞', ['立即加推力、建立正爬升率', '按复飞程序或管制指令飞行', '联系管制、说明复飞原因和意图', '重新进近或备降']),
+        ('应急检查单速查', ['发动机失效：保持控制、识别、执行检查单', '失压：戴氧气面罩、下降、备降', '风切变：加满推力、按 Windshear Escape 引导', '应答机 7700 紧急、7600 通信失效、7500 非法干扰']),
+    ]
+    cards = ''.join('<div class="card"><h3>%s</h3><ul class="steps">%s</ul></div>'
+                    % (esc_html(t), ''.join('<li>%s</li>' % esc_html(x) for x in items)) for t, items in sections)
+    html = ('<h2 class="pagetitle">标准检查单</h2><p class="pagesub">模拟飞行用的简化检查单，可按需打印</p>'
+            '<div class="no-print" style="text-align:center;margin:0 0 14px"><button class="btn" type="button" onclick="window.print()">打印检查单</button></div>'
+            + cards + '<div class="card"><p class="muted" style="font-size:12px">本检查单仅用于模拟飞行交流，不构成真实飞行操作依据。</p></div>')
+    return render(html, '标准检查单')
+
+
+@app.route('/links')
+def links_page():
+    groups = [
+        ('本站相关', [('垂天云集团总部官网', 'https://www.ccflysim.cn', 'CTY 垂天云集团官网，母公司'),
+                    ('航图资源', 'https://sim.voidfly.cn', '中国主要机场航图来源'), ('站内功能帮助', '/features', '本站全部功能使用说明')]),
+        ('航图与气象', [('Windy', 'https://www.windy.com', '全球风场、天气和云图'),
+                    ('SkyVector', 'https://skyvector.com', '航图、航路和飞行计划'), ('Aviation Weather', 'https://aviationweather.gov', 'METAR/TAF/PIREP 等航空气象'),
+                    ('中国天气网', 'https://www.weather.com.cn', '国内天气查询')]),
+        ('民航与社区', [('中国民用航空局', 'https://www.caac.gov.cn', '民航局官网'),
+                    ('FlightAware', 'https://www.flightaware.com', '航班追踪与运行信息'),
+                    ('本站讨论区', '/forum', '成员交流'), ('本站资料库', '/library', '规则和资料')]),
+    ]
+    cards = ''
+    for name, items in groups:
+        rows = ''.join('<div class="task"><h3><a href="%s" target="_blank" rel="noopener">%s ↗</a></h3><p class="muted">%s</p></div>'
+                       % (esc_html(u), esc_html(t), esc_html(d)) for t, u, d in items)
+        cards += '<div class="card"><h3>%s</h3>%s</div>' % (esc_html(name), rows)
+    html = ('<h2 class="pagetitle">资源导航</h2><p class="pagesub">模拟飞行常用的外部资源（第三方链接）</p>'
+            + cards + '<div class="card"><p class="muted" style="font-size:12px">外部链接指向第三方网站，内容与本站无关；请自行判断并遵守各网站规则。</p></div>')
+    return render(html, '资源导航')
+
+
+@app.route('/cases')
+def cases_page():
+    cases = [
+        ('1977 年 特内里费空难', '两架 747 在跑道相撞，造成惨重伤亡。调查显示无线电用语、复诵和跑道占用沟通出现混淆。教训：清晰用语、完整复诵、不要假设对方理解了你的意图。'),
+        ('2009 年 全美航空 1549 号', '起飞后双发失效，机组在哈德逊河成功迫降，155 人全部生还。教训：保持飞机控制、快速决策、机组资源管理和乘客撤离组织。'),
+        ('1989 年 联合航空 232 号', 'DC-10 尾部液压失效，机组利用差动推力控制飞机并在苏城迫降。教训：系统知识、机组协作、操纵和检查单并行处理。'),
+        ('导航/航路偏差（模拟案例）', '机组在进近时偏航并忽略了高度提示。教训：持续交叉检查航向、高度和航路，及时复飞。'),
+        ('不稳定进近（模拟案例）', '距离过近、速度过大、下滑道过高时仍继续进近，导致重着陆。教训：不稳定就复飞，不要勉强落地。'),
+        ('燃油管理不足（模拟案例）', '绕飞和等待导致燃油不足，最后宣布燃油紧急。教训：起飞前计算燃油、空中持续监控、尽早决定备降。'),
+    ]
+    cards = ''.join('<div class="card"><h3>%s</h3><p>%s</p></div>' % (esc_html(t), esc_html(b)) for t, b in cases)
+    html = ('<h2 class="pagetitle">航空安全案例</h2><p class="pagesub">真实事故简析与模拟飞行安全经验</p>'
+            + '<div class="grid2">' + cards + '</div>'
+            '<div class="card"><p class="muted" style="font-size:12px">案例仅作模拟飞行安全教育参考，细节经过简化，不代替正式调查报告。</p></div>')
+    return render(html, '安全案例')
+
+
+@app.route('/today')
+def today_page():
+    events = [
+        ('01-01', 1914, '世界第一条定期客运航线（圣彼得堡—坦帕）开航。'),
+        ('01-15', 2009, '全美航空 1549 号班机在哈德逊河成功迫降，155 人全部生还。'),
+        ('03-27', 1977, '特内里费空难发生，两架 747 在跑道相撞。'),
+        ('05-20', 1927, '林白驾驶「圣路易斯精神号」开始单人跨大西洋飞行。'),
+        ('05-21', 1927, '林白抵达巴黎，完成首次单人不着陆跨大西洋飞行。'),
+        ('07-20', 1969, '阿波罗 11 号登月。'),
+        ('07-25', 1909, '布莱里奥驾驶飞机首次飞越英吉利海峡。'),
+        ('08-27', 1939, '世界上第一架喷气式飞机 Heinkel He 178 首飞。'),
+        ('10-14', 1947, '查克·耶格尔驾驶 Bell X-1 首次突破音障。'),
+        ('12-17', 1903, '莱特兄弟完成人类首次有动力、可控的持续飞行。'),
+        ('12-17', 1935, '道格拉斯 DC-3 首飞。'),
+    ]
+    today = datetime.now().strftime('%m-%d')
+    todays = [x for x in events if x[0] == today]
+    if todays:
+        body = ''.join('<div class="card"><h3>%d 年</h3><p>%s</p></div>' % (y, esc_html(t)) for _, y, t in todays)
+    else:
+        body = '<div class="card"><p class="muted">今天没有收录的航空史事件，来看看全部事件吧。</p></div>'
+    allrows = ''.join('<tr><td>%s</td><td>%d</td><td>%s</td></tr>' % (md, y, esc_html(t)) for md, y, t in events)
+    html = ('<h2 class="pagetitle">航空史上的今天</h2><p class="pagesub">%s</p>' % today
+            + body + '<div class="card"><h3>全部收录事件</h3><table class="tbl"><thead><tr><th>日期</th><th>年份</th><th>事件</th></tr></thead><tbody>'
+            + allrows + '</tbody></table></div>')
+    return render(html, '航空史上的今天')
+
+
+@app.route('/manual')
+def manual_page():
+    chapters = [
+        ('第一章 总则', 'CHY 国际航空集团是一个虚拟航司，所有成员在 RFS 等模拟飞行环境中活动。本手册是模拟飞行参考，不构成真实运行依据。'),
+        ('第二章 成员与职位', '成员注册后为「成员」，可在「编辑资料」完善资料并选择分公司；通过积累积分、参加晋升考试和向管理员申请，可获得副驾驶、机长、管制、导航员、学员等职位。'),
+        ('第三章 飞行记录与积分', '每次模拟飞行后在「飞行记录」提交航线、机型、分钟和日期，系统按规则加分；积分用于排行榜、晋升门槛、积分商城和证书等。'),
+        ('第四章 晋升与考核', '申请副驾驶及以上职位前需通过「晋升考试」（至少答对 8/11 题），并满足对应积分门槛；管理员在后台审核。'),
+        ('第五章 连飞活动', '管理员或负责人发布「连飞活动」，成员可报名；活动页提供日历、报名名单和照片墙。参加活动请遵守活动说明和管制指令。'),
+        ('第六章 通信与安全', '请使用规范的陆空通话用语（可参考「陆空通话短语」），保持稳定进近；不稳定时复飞，不强行落地。'),
+        ('第七章 社区规范', '文明交流，不发布违规内容；公告、讨论和涂装可被举报，管理员会处理。禁止冒充现实航司或他人。'),
+        ('第八章 免责声明', '本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益，仅用于模拟飞行交流。'),
+    ]
+    cards = ''.join('<div class="card"><h3>%s</h3><p>%s</p></div>' % (esc_html(t), esc_html(b)) for t, b in chapters)
+    html = '<h2 class="pagetitle">运行手册</h2><p class="pagesub">CHY 国际航空集团模拟运行手册（精简版）</p>' + cards
+    return render(html, '运行手册')
 
 
 @app.route('/docs')
