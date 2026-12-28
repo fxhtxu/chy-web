@@ -216,6 +216,7 @@ BASES = [('主基地', '武汉天河机场（ZHHH）'),
          ('基地', '成都天府机场（ZUTF）')]
 HOT_DOMESTIC = ['北京大兴', '郑州新郑', '青岛胶东', '宁波栎社', '杭州萧山', '深圳宝安', '广州白云']
 HOT_INTL = ['美国洛杉矶', '美国纽约', '美国旧金山', '日本东京', '日本羽田', '悉尼']
+CHY_CHARTS = ["RJTT", "VHHH-GATE", "VHHH", "ZBAA", "ZBAD", "ZBDS", "ZBDT", "ZBDY", "ZBER", "ZBHH", "ZBLA", "ZBOW", "ZBSJ", "ZBTJ", "ZBYC", "ZBYN", "ZGCC", "ZGGG", "ZGHA", "ZGKL", "ZGNN", "ZGOW", "ZGSZ", "ZGZJ", "ZHEC", "ZHES", "ZHHH", "ZHYC", "ZJHK", "ZJQH", "ZJSY", "ZLDH", "ZLIC", "ZLLL", "ZLXN", "ZLXY", "ZPJH", "ZPLJ", "ZPMS", "ZPPP", "ZSAM", "ZSCG", "ZSCN", "ZSFZ", "ZSHC", "ZSJN", "ZSLG", "ZSLY", "ZSNB", "ZSNJ", "ZSNT", "ZSOF", "ZSPD", "ZSQD", "ZSQZ", "ZSSH", "ZSSS", "ZSTX", "ZSWH", "ZSWX", "ZSWZ", "ZSXZ", "ZSYA", "ZSYN", "ZSYT", "ZSZS", "ZUCK", "ZUGY", "ZUTF", "ZUXC", "ZWSH", "ZWWW", "ZYCC", "ZYDL", "ZYHB", "ZYTX"]
 
 
 # ==========================================================================
@@ -236,6 +237,9 @@ BASE = """<!doctype html>
       <img class="brandlogo" src="/logo.png" alt="CHY 国际航空集团">
       <span class="brandtext">CHY国际航空集团<small>CHY International Airlines Group</small></span>
     </a>
+    <a class="ctybadge" href="https://www.ccflysim.cn" target="_blank" rel="noopener" title="垂天云集团（CTY）旗下公司">
+      CTY 旗下公司
+    </a>
     <a class="hqlink" href="https://www.ccflysim.cn" target="_blank" rel="noopener" title="垂天云总部官网">
       <span class="hqdot"></span>垂天云总部 · www.ccflysim.cn
     </a>
@@ -250,6 +254,7 @@ BASE = """<!doctype html>
       <a href="/updates">游戏更新通知</a>
       <a href="/liveries">涂装展览</a>
       <a href="/routes">热门航线</a>
+      <a href="/charts">航图查看</a>
       <a href="/tasks">执飞航线任务</a>
       <a href="/help">帮助中心</a>
       <a href="/about">关于</a>
@@ -277,6 +282,7 @@ BASE = """<!doctype html>
 </main>
 <footer class="footer"><div class="wrap">
   <div>CHY国际航空集团 · CHY International Airlines Group</div>
+  <div class="ctyfoot">本公司为 <b>CTY 垂天云集团</b> 旗下公司</div>
   <div class="hqfoot">垂天云总部官网：<a href="https://www.ccflysim.cn" target="_blank" rel="noopener">www.ccflysim.cn</a></div>
   <div class="muted">虚拟航司 · 免责声明：本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</div>
 </div></footer>
@@ -311,6 +317,12 @@ main{flex:1}
 .brand{display:flex;align-items:center;gap:10px;color:var(--text);text-decoration:none;white-space:nowrap}
 .brandtext{font-weight:700;font-size:15px;line-height:1.2;letter-spacing:-.3px}
 .brandtext small{display:block;font-weight:400;font-size:10.5px;color:var(--text-2)}
+.ctybadge{display:inline-flex;align-items:center;color:#fff;font-size:12px;font-weight:700;
+ text-decoration:none;padding:5px 11px;border-radius:980px;white-space:nowrap;
+ background:linear-gradient(135deg,#1b4e8c,#2a7ad1);box-shadow:0 4px 14px #1b4e8c55;letter-spacing:.5px}
+.ctybadge:hover{text-decoration:none;filter:brightness(1.08)}
+.ctyfoot{margin-top:4px;font-size:12.5px;color:var(--text-2)}
+.ctyfoot b{color:var(--blue)}
 .hqlink{display:inline-flex;align-items:center;gap:6px;color:#fff;font-size:12.5px;font-weight:600;
  text-decoration:none;padding:6px 12px;border-radius:980px;
  background:linear-gradient(135deg,#ff9f0a,#ff6b00);box-shadow:0 4px 14px #ff6b0055;white-space:nowrap}
@@ -460,12 +472,24 @@ main{flex:1}
 .steps li{padding:4px 0}
 
 /* 页脚 */
+.chart-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.chart-chip{background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:980px;
+ padding:6px 14px;font-size:13px;cursor:pointer}
+.chart-chip:hover{background:var(--blue);color:#fff;border-color:var(--blue)}
+.chart-chip.active{background:var(--blue);color:#fff;border-color:var(--blue)}
+.chart-viewer{margin-top:16px}
+.chart-viewer img{max-width:100%;height:auto;border-radius:12px;border:1px solid var(--border);display:block}
+.chart-viewer .row{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.chart-viewer .spacer{flex:1}
+.ctyline{text-align:center;margin:0 0 14px;font-size:13px;color:var(--text-2)}
+.ctyline b{color:var(--blue)}
 .footer{border-top:1px solid var(--border);margin-top:48px;padding:22px 0;color:var(--text-2);font-size:12.5px}
 .footer .wrap{text-align:center}
 .footer .muted{font-size:12px;margin-top:4px;color:var(--gray)}
 
 @media (max-width:880px){
  .topbar .wrap{flex-wrap:wrap;padding:6px 14px;gap:8px}
+ .ctybadge{order:3;font-size:11px;padding:4px 9px}
  .hqlink{order:3;font-size:11.5px;padding:4px 10px}
  .stats{grid-template-columns:repeat(2,1fr)}
  .two-col,.grid3{grid-template-columns:1fr}
@@ -516,6 +540,7 @@ def home():
     body = frag('''<section class="hero">
 <img class="hero-logo" src="/logo.png" alt="CHY国际航空集团">
 <h1>CHY国际航空集团</h1>
+<p class="ctyline">本公司为 <b>CTY 垂天云集团</b> 旗下公司</p>
 <p class="hero-sub">武汉天河主基地 · 成都双流副基地 · 厦门高崎 / 成都天府基地 · 空客/波音全系机队 · RFS 连飞</p>
 <div class="hero-actions"><a class="btn big" href="/register">加入我们</a> <a class="btn big ghost" href="/routes">热门航线</a></div>
 </section>
@@ -991,6 +1016,51 @@ def uploads_get(filename):
 # ==========================================================================
 # 执飞航线任务
 # ==========================================================================
+@app.route('/charts')
+def charts_page():
+    import json as _json
+    html = (
+        '<h2 class="pagetitle">航图查看</h2>'
+        '<p class="muted" style="text-align:center">共 %d 张中国主要机场航图 · 数据来源 sim.voidfly.cn</p>'
+        '<div class="card">'
+        '<input id="chartSearch" placeholder="搜索机场 ICAO，如 ZBAA" '
+        'style="width:100%%;padding:10px 12px;border:1px solid var(--input-border);border-radius:12px;font-size:14px">'
+        '<div class="chart-list" id="chartList"></div>'
+        '<div class="chart-viewer" id="chartViewer" style="display:none"></div>'
+        '</div>'
+        '<script>'
+        'const CHARTS = %s;'
+        'const $ = id => document.getElementById(id);'
+        'let current = "";'
+        'function drawList(){'
+        '  const q = ($("chartSearch").value||"").trim().toUpperCase();'
+        '  const list = CHARTS.filter(c => !q || c.includes(q));'
+        '  const box = $("chartList");'
+        '  if(current && !list.includes(current)) current="";'
+        '  if(!list.length){ box.innerHTML = "<span class=\"muted\">没有匹配的航图</span>"; return; }'
+        '  box.innerHTML = list.map(c => `<button class="chart-chip${current===c?" active":""}" data-code="${c}">${c}</button>`).join("");'
+        '  box.querySelectorAll(".chart-chip").forEach(b => b.onclick = () => { current = b.dataset.code; drawList(); drawViewer(); });'
+        '}'
+        'function drawViewer(){'
+        '  const v = $("chartViewer");'
+        '  if(!current){ v.style.display="none"; return; }'
+        '  const code = current; const src = "https://sim.voidfly.cn/hangtu/"+code+".jpg";'
+        '  v.style.display="block";'
+        '  v.innerHTML = `<div class="row"><strong>${code} 机场航图</strong><span class="spacer"></span>'
+        '    <a class="btn small" href="${src}" target="_blank" rel="noopener">新窗口打开原图</a></div>'
+        '    <img id="chartImage" src="${src}" alt="${code} 航图" loading="lazy">'
+        '    <div id="chartError" class="muted" style="display:none;padding:20px;text-align:center">'
+        '    图片加载失败：请稍后重试，或点击「新窗口打开原图」。</div>`;'
+        '  const img = $("chartImage");'
+        '  if(img) img.onerror = () => { img.style.display="none"; $("chartError").style.display="block"; };'
+        '}'
+        '$("chartSearch").oninput = drawList;'
+        'drawList(); drawViewer();'
+        '</script>'
+    ) % (len(CHY_CHARTS), _json.dumps(CHY_CHARTS))
+    return render(html, '航图查看')
+
+
 @app.route('/tasks', methods=['GET', 'POST'])
 def tasks_page():
     db = get_db()
@@ -1106,7 +1176,7 @@ def help_page():
 @app.route('/about')
 def about_page():
     html = '''<h2 class="pagetitle">关于 CHY国际航空集团</h2>
-<div class="card"><h3>集团简介</h3><p>CHY国际航空集团（CHY International Airlines Group）是面向 RFS（Real Flight Simulator）的虚拟航司与连飞组织，主基地武汉天河机场（ZHHH），副基地成都双流机场（ZUUU），另有厦门高崎（ZSAM）、成都天府（ZUTF）基地。</p>
+<div class="card"><h3>集团简介</h3><p>CHY国际航空集团（CHY International Airlines Group）是 <b>CTY 垂天云集团</b> 旗下公司，面向 RFS（Real Flight Simulator）的虚拟航司与连飞组织，主基地武汉天河机场（ZHHH），副基地成都双流机场（ZUUU），另有厦门高崎（ZSAM）、成都天府（ZUTF）基地。</p>
 <p class="muted">本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</p></div>
 <div class="two-col"><div class="card"><h3>联系我们</h3><ul class="kv">
 <li><span>QQ群</span><b>468838846</b></li><li><span>QQ群</span><b>721101069</b></li>
