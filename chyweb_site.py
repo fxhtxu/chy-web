@@ -202,7 +202,7 @@ CREATE TABLE IF NOT EXISTS site_notices (
 );
 CREATE TABLE IF NOT EXISTS partners (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL, kind TEXT, description TEXT, link TEXT, created_at TEXT NOT NULL
+    name TEXT NOT NULL, kind TEXT, description TEXT, link TEXT, qq_group TEXT, qq_link TEXT, created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS branches (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -353,6 +353,10 @@ def init_db():
     hcols = [r['name'] for r in db.execute('PRAGMA table_info(helps)').fetchall()]
     if 'reply' not in hcols:
         db.execute('ALTER TABLE helps ADD COLUMN reply TEXT')
+    pcols2 = [r['name'] for r in db.execute('PRAGMA table_info(partners)').fetchall()]
+    for col in ('qq_group', 'qq_link'):
+        if col not in pcols2:
+            db.execute('ALTER TABLE partners ADD COLUMN %s TEXT' % col)
     if db.execute('SELECT COUNT(*) c FROM companies').fetchone()['c'] == 0:
         db.execute("INSERT INTO companies(code,name,hub,description) VALUES('CHY','CHY国际航空集团','ZHHH','主基地武汉天河 / 副基地成都双流 / 厦门高崎 / 成都天府')")
     if not db.execute("SELECT 1 FROM users WHERE username='CHY9921'").fetchone():
@@ -2585,7 +2589,7 @@ def tools_page():
         ('/shop', '积分商城', '用积分兑换个性头衔'),
         ('/daily', '每日任务', '每天完成小任务拿积分奖励'),
         ('/privacy', '免责声明与隐私说明', '网站使用与数据说明'),
-        ('/partners', '合作伙伴', '合作伙伴与母公司 CTY'),
+        ('/partners', '合作伙伴', '合作伙伴与母公司 CTY，含 QQ 群'),
         ('/branches', '分公司', '各地分公司与基地'),
         ('/cooperation', '合作咨询', '提交合作意向'),
         ('/sdt', '时间-速度-距离计算器', '已知两项求第三项'),
@@ -5052,9 +5056,15 @@ def partners_page():
         kind = request.form.get('kind', '').strip()[:40]
         desc = request.form.get('description', '').strip()[:300]
         link = request.form.get('link', '').strip()[:200]
+        qq_group = request.form.get('qq_group', '').strip()[:30]
+        qq_link = request.form.get('qq_link', '').strip()[:200]
+        if qq_link and not re.match(r'^https?://', qq_link):
+            qq_link = 'https://' + qq_link
+        if link and not re.match(r'^https?://', link):
+            link = 'https://' + link
         if name:
-            db.execute('INSERT INTO partners(name,kind,description,link,created_at) VALUES(?,?,?,?,?)',
-                       (name, kind, desc, link, now_str()))
+            db.execute('INSERT INTO partners(name,kind,description,link,qq_group,qq_link,created_at) VALUES(?,?,?,?,?,?,?)',
+                       (name, kind, desc, link, qq_group, qq_link, now_str()))
             db.commit()
             admin_log('添加合作伙伴', name)
             flash('合作伙伴已添加', 'ok')
@@ -5065,23 +5075,80 @@ def partners_page():
     cards = []
     for p in rows:
         link = ('<a class="btn small ghost" href="%s" target="_blank" rel="noopener">访问官网</a>' % esc_html(p['link'])) if p['link'] else ''
+        qq = ''
+        if p['qq_group']:
+            qq += ('<span class="muted" style="font-size:13px">QQ 群：<b>%s</b></span> '
+                   '<button type="button" class="btn small ghost" data-qq="%s" onclick="chyCopyQQ(this)">复制群号</button>'
+                   % (esc_html(p['qq_group']), esc_html(p['qq_group'])))
+        if p['qq_link']:
+            qq += ' <a class="btn small" href="%s" target="_blank" rel="noopener">加入 QQ 群</a>' % esc_html(p['qq_link'])
+        qq_html = ('<div style="margin:8px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center">%s</div>' % qq) if qq else ''
         adm = ''
         if mgr:
-            adm = ('<form method="post" action="/partners/%d/delete" style="display:inline"><button class="btn small danger" type="submit">删除</button></form>' % p['id'])
-        cards.append('<div class="card"><h3>%s %s</h3><p>%s</p>'
+            adm = ('<a class="btn small ghost" href="/partners/%d/edit">编辑</a> ' % p['id'])
+            adm += ('<form method="post" action="/partners/%d/delete" style="display:inline"><button class="btn small danger" type="submit">删除</button></form>' % p['id'])
+        cards.append('<div class="card"><h3>%s %s</h3><p>%s</p>%s'
                      '<div class="muted" style="font-size:12px">%s</div><div class="actions">%s%s</div></div>'
                      % (esc_html(p['name']), ('<span class="tag title">%s</span>' % esc_html(p['kind'])) if p['kind'] else '',
-                        esc_html(p['description'] or ''), (p['created_at'] or '')[:10], link, adm))
+                        esc_html(p['description'] or ''), qq_html, (p['created_at'] or '')[:10], link, adm))
     form = ''
     if mgr:
         form = ('<form class="card form" method="post"><h3>添加合作伙伴</h3>'
                 '<div class="row2"><label>名称<input name="name" required></label><label>类型<input name="kind" placeholder="如 母公司 / 模拟飞行社区 / 企业"></label></div>'
                 '<label>官网链接<input name="link" placeholder="https://"></label>'
+                '<div class="row2"><label>QQ 群号<input name="qq_group" maxlength="30" placeholder="如 123456789"></label>'
+                '<label>QQ 加群链接<input name="qq_link" placeholder="https://qm.qq.com/...（可留空）"></label></div>'
                 '<label>简介<textarea name="description" rows="2"></textarea></label>'
                 '<button class="btn" type="submit">添加</button></form>')
     html = ('<h2 class="pagetitle">合作伙伴</h2><p class="pagesub">与 CHY 国际航空集团携手同行的伙伴</p>'
-            + form + '<div class="grid3">' + (''.join(cards) or '<p class="empty">暂无合作伙伴</p>') + '</div>')
+            '<div class="card"><p class="muted">合作伙伴可以填写官网链接、QQ 群号和 QQ 加群链接；成员点击「复制群号」即可复制，或直接点「加入 QQ 群」。</p></div>'
+            + form + '<div class="grid3">' + (''.join(cards) or '<p class="empty">暂无合作伙伴</p>') + '</div>'
+            '<script>function chyCopyQQ(btn){var v=btn.getAttribute("data-qq");'
+            'if(navigator.clipboard){navigator.clipboard.writeText(v).then(function(){alert("QQ群号已复制："+v);},function(){prompt("复制群号",v);});}'
+            'else{prompt("复制群号",v);}}</script>')
     return render(html, '合作伙伴')
+
+
+@app.route('/partners/<int:pid>/edit', methods=['GET', 'POST'])
+@admin_required
+def partner_edit(pid):
+    db = get_db()
+    p = db.execute('SELECT * FROM partners WHERE id=?', (pid,)).fetchone()
+    if not p:
+        flash('合作伙伴不存在', 'warn')
+        return redirect(url_for('partners_page'))
+    if request.method == 'POST':
+        name = request.form.get('name', '').strip()[:80]
+        kind = request.form.get('kind', '').strip()[:40]
+        desc = request.form.get('description', '').strip()[:300]
+        link = request.form.get('link', '').strip()[:200]
+        qq_group = request.form.get('qq_group', '').strip()[:30]
+        qq_link = request.form.get('qq_link', '').strip()[:200]
+        if link and not re.match(r'^https?://', link):
+            link = 'https://' + link
+        if qq_link and not re.match(r'^https?://', qq_link):
+            qq_link = 'https://' + qq_link
+        if name:
+            db.execute('UPDATE partners SET name=?, kind=?, description=?, link=?, qq_group=?, qq_link=? WHERE id=?',
+                       (name, kind, desc, link, qq_group, qq_link, pid))
+            db.commit()
+            admin_log('编辑合作伙伴', name)
+            flash('合作伙伴已更新', 'ok')
+            return redirect(url_for('partners_page'))
+        flash('请填写名称', 'warn')
+    html = ('<h2 class="pagetitle">编辑合作伙伴</h2>'
+            '<form class="card form" method="post"><h3>合作伙伴信息</h3>'
+            '<div class="row2"><label>名称<input name="name" required value="%s"></label>'
+            '<label>类型<input name="kind" value="%s"></label></div>'
+            '<label>官网链接<input name="link" value="%s" placeholder="https://"></label>'
+            '<div class="row2"><label>QQ 群号<input name="qq_group" maxlength="30" value="%s"></label>'
+            '<label>QQ 加群链接<input name="qq_link" value="%s" placeholder="https://qm.qq.com/..."></label></div>'
+            '<label>简介<textarea name="description" rows="2">%s</textarea></label>'
+            '<button class="btn" type="submit">保存</button></form>'
+            '<div style="margin:12px 0"><a class="btn small ghost" href="/partners">← 返回合作伙伴</a></div>'
+            % (esc_html(p['name'] or ''), esc_html(p['kind'] or ''), esc_html(p['link'] or ''),
+               esc_html(p['qq_group'] or ''), esc_html(p['qq_link'] or ''), esc_html(p['description'] or '')))
+    return render(html, '编辑合作伙伴')
 
 
 @app.route('/partners/<int:pid>/delete', methods=['POST'])
