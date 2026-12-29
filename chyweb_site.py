@@ -374,6 +374,27 @@ CREATE TABLE IF NOT EXISTS atc_exam_results (
     user_id INTEGER NOT NULL, score INTEGER NOT NULL, total INTEGER NOT NULL,
     passed INTEGER DEFAULT 0, created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS atc_members (
+    user_id INTEGER PRIMARY KEY,
+    atc_cid TEXT,
+    atc_rank TEXT DEFAULT '管制员',
+    platform TEXT DEFAULT '默认平台',
+    rating TEXT DEFAULT '无',
+    atc_minutes INTEGER DEFAULT 0,
+    instructor TEXT,
+    seat_del TEXT DEFAULT '无',
+    seat_gnd TEXT DEFAULT '无',
+    seat_twr TEXT DEFAULT '无',
+    seat_ptwr TEXT DEFAULT '无',
+    seat_app TEXT DEFAULT '无',
+    seat_ctr TEXT DEFAULT '无',
+    seat_fss TEXT DEFAULT '无',
+    allow_event TEXT DEFAULT '关闭',
+    allow_online TEXT DEFAULT '关闭',
+    current_seat TEXT DEFAULT '无',
+    fsd_last_login TEXT,
+    updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS docs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT, filename TEXT, uploaded_by INTEGER, created_at TEXT NOT NULL
@@ -1079,6 +1100,22 @@ details.faq p{margin:8px 0 0;color:var(--text-2);font-size:14px;line-height:1.7}
 .atc-result{text-align:center}
 .atc-wrongbody{font-size:13.5px;line-height:1.7;color:var(--text-2)}
 .atc-wrongbody p{margin:4px 0}
+.atc-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 14px}
+.atc-cards .card{margin:0}
+.atc-card-label{font-size:12px;color:var(--text-2);letter-spacing:.02em}
+.atc-card-value{font-size:24px;font-weight:800;margin-top:4px;line-height:1.2}
+.atc-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.atc-search{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.atc-search input{flex:1;min-width:150px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);font-size:13px}
+.atcchip{display:inline-block;padding:2px 7px;margin:2px 3px 2px 0;border-radius:999px;border:1px solid var(--border);font-size:11.5px;white-space:nowrap}
+.atcchip.ok,.atcchip.on{background:rgba(48,209,88,.12);color:#1e7a3c;border-color:rgba(48,209,88,.35)}
+.atcchip.obs{background:rgba(255,159,10,.12);color:#8a5d00;border-color:rgba(255,159,10,.35)}
+.atcchip.no,.atcchip.off{background:rgba(127,127,127,.08);color:var(--text-2)}
+.atc-tbl th,.atc-tbl td{white-space:nowrap;vertical-align:top}
+.atc-tbl td:nth-child(8){white-space:normal}
+.atc-perm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:10px 0 12px}
+[data-theme="dark"] .atcchip.ok,[data-theme="dark"] .atcchip.on{color:#7fe3a3}
+[data-theme="dark"] .atcchip.obs{color:#ffd27a}
 .lkline{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)}
 .lkline:last-child{border-bottom:0}
 .lkbody{flex:1;min-width:0}
@@ -1451,7 +1488,7 @@ def home():
 <div class="hero-actions"><a class="btn big" href="/register">加入我们</a> <a class="btn big ghost" href="/routes">热门航线</a></div>
 </section>
 <div class="disclaimer"><b>免责声明：</b>本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益，仅用于模拟飞行交流。</div>
-<div class="card" style="text-align:center;margin-top:14px">本站目前共有 <b>301</b> 项功能 · <a href="/features"><b>功能帮助与使用说明 →</b></a></div>
+<div class="card" style="text-align:center;margin-top:14px">本站目前共有 <b>302</b> 项功能 · <a href="/features"><b>功能帮助与使用说明 →</b></a></div>
 <section class="stats">
 <div class="card stat"><div class="num">{{ n_user }}</div><div class="lbl">成员</div></div>
 <div class="card stat"><div class="num">{{ n_task }}</div><div class="lbl">执飞任务</div></div>
@@ -1483,6 +1520,7 @@ def home():
 <a class="chip" href="/points">积分明细</a>
 <a class="chip" href="/apply">晋升申请</a>
 <a class="chip" href="/atc-exam">管制考试</a>
+<a class="chip" href="/atc">管制席位</a>
 <a class="chip" href="/daily">每日任务</a>
 <a class="chip" href="/shop">积分商城</a>
 <a class="chip" href="/certificate">飞行证书</a>
@@ -2740,7 +2778,7 @@ def help_page():
 def about_page():
     html = '''<h2 class="pagetitle">关于 CHY国际航空集团</h2>
 <div class="card"><h3>集团简介</h3><p>CHY国际航空集团（CHY International Airlines Group）是 <b>CTY 垂天云集团</b> 旗下公司，面向 RFS（Real Flight Simulator）的虚拟航司与连飞组织，主基地武汉天河机场（ZHHH），副基地成都双流机场（ZUUU），另有厦门高崎（ZSAM）、成都天府（ZUTF）基地。</p>
-<p class="muted">本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</p><p class="muted">本站目前共有 <b>301</b> 项功能 · <a href="/features">查看功能帮助</a></p></div>
+<p class="muted">本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</p><p class="muted">本站目前共有 <b>302</b> 项功能 · <a href="/features">查看功能帮助</a></p></div>
 <div class="two-col"><div class="card"><h3>联系我们</h3><ul class="kv">
 <li><span>QQ群</span><b>468838846</b></li><li><span>QQ群</span><b>721101069</b></li>
 <li><span>技术对接</span><b>CHY9921</b></li></ul></div>
@@ -3098,6 +3136,7 @@ def tools_page():
             ('/apply', '晋升申请', '申请职位晋升'),
             ('/exam', '晋升考试', '答对 8/11 题可申请晋升'),
             ('/atc-exam', '管制考试', '100题·90分及格·语音通话面试'),
+            ('/atc', '管制席位', '管制成员与 DEL/GND/TWR/PTWR/APP/CTR/FSS 席位权限'),
             ('/certificate', '飞行证书', '可打印的飞行证书'),
             ('/card', '个人名片', '可打印的飞行员名片'),
             ('/monthly', '月度报告', '本月飞行总结'),
@@ -5306,6 +5345,7 @@ drawSeat();
 @app.route('/changelog')
 def changelog_page():
     versions = [
+        ('v3.8', '2026-12-30', '新增管制席位权限页 /atc：展示管制成员的 CID、姓名、职级、平台、Rating、管制时长、教员、DEL/GND/TWR/PTWR/APP/CTR/FSS 席位权限（可用/见习/无）、活动/在线、FSD 最后登录和最后访问；管理层与管制教员可编辑；通过考试与语音面试、由管理员设为管制后进入名单。功能数更新为 302 项。'),
         ('v3.7', '2026-12-30', '管制考试通过后不再自动晋升：通过（90 分及以上）后，页面和通知提示联系 3107655912 进行语音通话面试；面试通过后再由管理员将职位调整为「管制」。'),
         ('v3.6', '2026-12-29', '新增管制考试：100 题（90 道单选 + 10 道航图释义简答），满分 100 分，90 分及以上及格；通过后职位自动晋升为「管制」。题库覆盖空管规则与间隔、空域与 RVSM、航空气象、航图与仪表进近、通信与应急、导航/尾流/NOTAM/机场；航图题要求解释图中标注含义、按关键词评分。'),
         ('v3.5', '2026-12-29', '新增行为准则韩文版 PDF（행동 강령 · CHY Group Rules of Conduct, Korean Version），资料文件页可下载。'),
@@ -5707,7 +5747,7 @@ def stats_page():
         return ''.join('<tr><td>%s</td><td>%d</td><td>%d</td></tr>' % (esc_html(r[0] or '—'), r[1], r[2]) for r in rows)
     rt = tbl([(r['route'], r['c'], r['s']) for r in routes_rows], '航线', '次数', '分钟')
     at = tbl([(r['ac'], r['c'], r['s']) for r in ac_rows], '机型', '次数', '分钟')
-    html = ('<h2 class="pagetitle">数据统计</h2><p class="pagesub">全站数据概览 · 本站现有 301 项功能</p>'
+    html = ('<h2 class="pagetitle">数据统计</h2><p class="pagesub">全站数据概览 · 本站现有 302 项功能</p>'
             '<section class="stats">' + st + '</section>'
             '<div class="card"><h3>近 6 个月全站飞行分钟</h3>' + chart + '</div>'
             '<div class="two-col"><div class="card"><h3>最热门航线</h3><table class="tbl"><thead><tr><th>航线</th><th>次数</th><th>分钟</th></tr></thead><tbody>' + rt + '</tbody></table></div>'
@@ -6405,7 +6445,7 @@ def guide_page():
     html = ('<h2 class="pagetitle">新手指南</h2><p class="pagesub">加入 CHY 国际航空集团从这里开始</p>' + cards +
             '<div class="card"><h3>快速入口</h3><div class="chips">'
             '<a class="chip" href="/register">注册</a><a class="chip" href="/checkin">每日签到</a><a class="chip" href="/phrases">陆空通话</a>'
-            '<a class="chip" href="/exam">晋升考试</a><a class="chip" href="/atc-exam">管制考试</a><a class="chip" href="/flights">飞行记录</a><a class="chip" href="/tasks">执飞任务</a>'
+            '<a class="chip" href="/exam">晋升考试</a><a class="chip" href="/atc-exam">管制考试</a><a class="chip" href="/atc">管制席位</a><a class="chip" href="/flights">飞行记录</a><a class="chip" href="/tasks">执飞任务</a>'
             '<a class="chip" href="/forum">讨论区</a><a class="chip" href="/quiz">知识问答</a></div></div>')
     return render(html, '新手指南')
 
@@ -7217,7 +7257,7 @@ def atc_exam_page():
 
     parts = ['<h2 class="pagetitle">管制考试</h2>',
              '<p class="pagesub">90 道单选 + 10 道航图释义简答 ｜ 满分 100 分 ｜ 90 分及以上及格 ｜ 通过后联系 3107655912 语音通话面试</p>',
-             '<div class="card"><p class="muted">当前职位：<b>%s</b> ｜ 考试状态：%s ｜ <a href="/exam">普通晋升考试</a></p>'
+             '<div class="card"><p class="muted">当前职位：<b>%s</b> ｜ 考试状态：%s ｜ <a href="/exam">普通晋升考试</a> ｜ <a href="/atc">管制席位</a></p>'
              % (esc_html(u['position'] or '成员'), esc_html(status))]
     parts.append('<p class="muted">规则：共 100 题，满分 100 分；第 91–100 题为航图释义简答，需要写出图中标注的含义，按关键词自动评分（未答到全部关键词不得分）。90 分及以上通过；通过后不会自动晋升，需要联系 3107655912 进行语音通话面试，面试通过后再调整职位。可重复考试，成绩会记录。</p>')
     parts.append('<p class="muted">注意：通过后不会自动改变职位；请主动联系 3107655912 预约语音通话面试。</p>')
@@ -7269,6 +7309,298 @@ def atc_exam_page():
     return render(''.join(parts), '管制考试')
 
 
+# ---------------- 管制席位 / 席位权限 ----------------
+ATC_SEAT_DEFS = [
+    ('seat_del', 'DEL', '放行'),
+    ('seat_gnd', 'GND', '地面'),
+    ('seat_twr', 'TWR', '塔台'),
+    ('seat_ptwr', 'PTWR', 'PTWR'),
+    ('seat_app', 'APP', '进近'),
+    ('seat_ctr', 'CTR', '区调'),
+    ('seat_fss', 'FSS', 'FSS'),
+]
+ATC_SEAT_CODES = [x[1] for x in ATC_SEAT_DEFS]
+ATC_SEAT_COL = dict((x[1], x[0]) for x in ATC_SEAT_DEFS)
+ATC_SEAT_LABEL = {
+    '无': '无', 'DEL': '放行 DEL', 'GND': '地面 GND', 'TWR': '塔台 TWR',
+    'PTWR': 'PTWR', 'APP': '进近 APP', 'CTR': '区调 CTR', 'FSS': 'FSS',
+}
+ATC_RANKS = ['管制员', '实习管制员', '管制教员']
+ATC_RATINGS = ['无', 'S1', 'S2', 'S3', 'C1', 'C2', 'C3', 'I1', 'I2', 'I3']
+ATC_SEAT_STATES = ['可用', '见习', '无']
+ATC_ONOFF = ['关闭', '开启']
+
+
+def _atc_profile(r):
+    """把 users LEFT JOIN atc_members 的一行整理成席位资料。"""
+    keys = r.keys()
+
+    def gv(name, default=''):
+        v = r[name] if name in keys else None
+        return v if v not in (None, '') else default
+
+    b = {
+        'id': r['id'],
+        'username': r['username'],
+        'name': r['nickname'] or r['username'],
+        'cid': gv('atc_cid', str(r['id'])),
+        'rank': gv('atc_rank', '管制员'),
+        'platform': gv('platform', '默认平台'),
+        'rating': gv('rating', '无'),
+        'atc_minutes': int(r['atc_minutes'] or 0) if 'atc_minutes' in keys else 0,
+        'instructor': gv('instructor', ''),
+        'allow_event': gv('allow_event', '关闭'),
+        'allow_online': gv('allow_online', '关闭'),
+        'current_seat': gv('current_seat', '无'),
+        'fsd_last_login': gv('fsd_last_login', ''),
+        'last_seen': r['last_seen'] or '',
+    }
+    for col, code, label in ATC_SEAT_DEFS:
+        b[col] = gv(col, '无')
+    return b
+
+
+def _atc_members(db):
+    rows = db.execute(
+        'SELECT u.id,u.username,u.nickname,u.position,u.last_seen,'
+        'a.atc_cid,a.atc_rank,a.platform,a.rating,a.atc_minutes,a.instructor,'
+        'a.seat_del,a.seat_gnd,a.seat_twr,a.seat_ptwr,a.seat_app,a.seat_ctr,a.seat_fss,'
+        'a.allow_event,a.allow_online,a.current_seat,a.fsd_last_login '
+        'FROM users u LEFT JOIN atc_members a ON a.user_id=u.id '
+        "WHERE u.position='管制' ORDER BY u.id"
+    ).fetchall()
+    return [_atc_profile(r) for r in rows]
+
+
+def _atc_fmt_minutes(m):
+    m = max(0, int(m or 0))
+    d, h, mi = m // 1440, (m % 1440) // 60, m % 60
+    parts = []
+    if d:
+        parts.append('%d天' % d)
+    if h:
+        parts.append('%d小时' % h)
+    if mi or not parts:
+        parts.append('%d分' % mi)
+    return ''.join(parts)
+
+
+def _atc_chips(m):
+    cls_map = {'可用': 'ok', '见习': 'obs', '无': 'no'}
+    parts = []
+    for col, code, label in ATC_SEAT_DEFS:
+        st = m[col]
+        parts.append('<span class="atcchip %s" title="%s">%s %s</span>'
+                     % ('ok' if st == '可用' else ('obs' if st == '见习' else 'no'),
+                        esc_html(label), code, esc_html(st)))
+    parts.append('<span class="atcchip %s">活动 %s</span>'
+                 % ('on' if m['allow_event'] == '开启' else 'off', esc_html(m['allow_event'])))
+    parts.append('<span class="atcchip %s">在线 %s</span>'
+                 % ('on' if m['allow_online'] == '开启' else 'off', esc_html(m['allow_online'])))
+    return ''.join(parts)
+
+
+def _atc_sel(name, options, current, labels=None):
+    out = ['<select name="%s">' % name]
+    for opt in options:
+        label = labels.get(opt, opt) if labels else opt
+        out.append('<option value="%s"%s>%s</option>'
+                   % (esc_html(opt), ' selected' if str(opt) == str(current) else '', esc_html(label)))
+    out.append('</select>')
+    return ''.join(out)
+
+
+def is_atc_instructor(u):
+    """管制教员可管理席位权限（需职位为管制且职级为管制教员）。"""
+    if not u or u['position'] != '管制':
+        return False
+    row = get_db().execute('SELECT atc_rank FROM atc_members WHERE user_id=?', (u['id'],)).fetchone()
+    return bool(row and row['atc_rank'] == '管制教员')
+
+
+@app.route('/atc')
+def atc_page():
+    db = get_db()
+    u = current_user()
+    mgr = is_manager(u) or is_atc_instructor(u)
+    q = (request.args.get('q') or '').strip()[:40]
+    all_members = _atc_members(db)
+    members = all_members
+    if q:
+        qq = q.lower()
+        members = [m for m in all_members if qq in ' '.join([
+            m['cid'], m['name'], m['username'], m['rank'], m['platform'], m['rating']
+        ]).lower()]
+    online = [m for m in all_members if m['allow_online'] == '开启']
+    active = [m for m in online if m['current_seat'] in ATC_SEAT_COL]
+    if active:
+        cur_seat = ATC_SEAT_LABEL.get(active[0]['current_seat'], active[0]['current_seat'])
+        cur_note = active[0]['name']
+        if len(active) > 1:
+            cur_note += ' 等 %d 人' % len(active)
+    elif online:
+        cur_seat = '无'
+        cur_note = '在线但未选当前席位'
+    else:
+        cur_seat = '无'
+        cur_note = '暂无管制在线'
+
+    parts = ['<h2 class="pagetitle">管制席位</h2>',
+             '<p class="pagesub">管制成员与席位权限概览 ｜ 席位：DEL 放行 · GND 地面 · TWR 塔台 · PTWR · APP 进近 · CTR 区调 · FSS</p>',
+             '<div class="atc-cards">',
+             '<div class="card"><div class="atc-card-label">当前管制席位</div>'
+             '<div class="atc-card-value">%s</div><p class="muted" style="font-size:12px;margin:4px 0 0">%s</p></div>'
+             % (esc_html(cur_seat), esc_html(cur_note)),
+             '<div class="card"><div class="atc-card-label">管制成员</div>'
+             '<div class="atc-card-value">%d</div><p class="muted" style="font-size:12px;margin:4px 0 0">当前职位为管制</p></div>'
+             % len(all_members),
+             '<div class="card"><div class="atc-card-label">在线管制</div>'
+             '<div class="atc-card-value">%d</div><p class="muted" style="font-size:12px;margin:4px 0 0">在线权限为开启</p></div>'
+             % len(online),
+             '<div class="card"><div class="atc-card-label">管制考试</div>'
+             '<div class="atc-card-value">开放中</div><p style="font-size:12px;margin:4px 0 0"><a href="/atc-exam">去参加管制考试 →</a></p></div>',
+             '</div>']
+
+    title = '编辑管制成员' if mgr else '管制成员'
+    search = ('<form method="get" action="/atc" class="atc-search">'
+              '<input name="q" value="%s" placeholder="搜索 CID / 姓名 / 职级 / 平台 / Rating">'
+              '<button class="btn small" type="submit">搜索</button></form>' % esc_html(q))
+    parts.append('<div class="card"><div class="atc-head"><h3>%s</h3>%s</div>' % (esc_html(title), search))
+    if mgr:
+        parts.append('<p class="muted" style="font-size:12.5px">成员通过管制考试和语音面试后，由管理员在成员管理里设为「管制」；这里分配其可值守的席位权限。</p>')
+    parts.append('<div style="overflow-x:auto"><table class="tbl atc-tbl"><thead><tr>'
+                 '<th>CID</th><th>姓名</th><th>职级</th><th>平台</th><th>Rating</th><th>管制时长</th>'
+                 '<th>教员</th><th>权限概览</th><th>FSD 最后登录</th><th>最后访问</th>%s</tr></thead><tbody>'
+                 % ('<th></th>' if mgr else ''))
+    if members:
+        for m in members:
+            parts.append('<tr><td>%s</td><td><a href="/member/%d">%s</a></td><td>%s</td><td>%s</td>'
+                         '<td>%s</td><td>%s</td><td>%s</td>'
+                         '<td style="white-space:normal;min-width:290px">%s</td>'
+                         '<td>%s</td><td>%s</td>%s</tr>'
+                         % (esc_html(m['cid']), m['id'], esc_html(m['name']), esc_html(m['rank']),
+                            esc_html(m['platform']), esc_html(m['rating']),
+                            esc_html(_atc_fmt_minutes(m['atc_minutes'])),
+                            esc_html(m['instructor'] or '—'), _atc_chips(m),
+                            esc_html((m['fsd_last_login'] or '—')[:19]),
+                            esc_html((m['last_seen'] or '—')[:16]),
+                            ('<td><a class="btn small" href="/atc/edit/%d">编辑</a></td>' % m['id']) if mgr else ''))
+    else:
+        msg = '没有找到匹配的管制成员。' if (q and all_members) else '暂无管制成员。成员通过管制考试、语音面试后，由管理员在成员管理里设为「管制」，再到这里分配席位权限。'
+        parts.append('<tr><td colspan="%d" class="muted">%s</td></tr>' % (11 if mgr else 10, esc_html(msg)))
+    parts.append('</tbody></table></div></div>')
+
+    parts.append('<div class="card"><h3>席位权限说明</h3>'
+                 '<p class="muted">可用 = 可独立值守；见习 = 需教员带岗；无 = 不可值守。活动 / 在线为该成员当前权限状态。'
+                 '成为管制：先通过管制考试（100 题，90 分及格），再联系 3107655912 进行语音通话面试，面试通过后由管理员设为管制并分配席位。</p></div>')
+    return render(''.join(parts), '管制席位')
+
+
+@app.route('/atc/edit/<int:uid>', methods=['GET', 'POST'])
+@login_required
+def atc_member_edit(uid):
+    db = get_db()
+    u = current_user()
+    if not (is_manager(u) or is_atc_instructor(u)):
+        flash('需要管理员或管制教员权限', 'warn')
+        return redirect(url_for('atc_page'))
+    target = db.execute('SELECT * FROM users WHERE id=?', (uid,)).fetchone()
+    if not target:
+        flash('成员不存在', 'warn')
+        return redirect(url_for('atc_page'))
+    if target['position'] != '管制':
+        flash('请先在成员管理中将该成员职位设为「管制」，再来分配席位权限', 'warn')
+        return redirect(url_for('atc_page'))
+    prof = db.execute('SELECT * FROM atc_members WHERE user_id=?', (uid,)).fetchone()
+    # 直接用 prof / 默认值组装，避免伪造 sqlite Row
+    def pv(name, default=''):
+        return (prof[name] if prof and prof[name] not in (None, '') else default)
+    cur = {
+        'cid': pv('atc_cid', str(target['id'])), 'rank': pv('atc_rank', '管制员'),
+        'platform': pv('platform', '默认平台'), 'rating': pv('rating', '无'),
+        'minutes': int(pv('atc_minutes', 0) or 0), 'instructor': pv('instructor', ''),
+        'allow_event': pv('allow_event', '关闭'), 'allow_online': pv('allow_online', '关闭'),
+        'current_seat': pv('current_seat', '无'), 'fsd': pv('fsd_last_login', ''),
+    }
+    for col, code, label in ATC_SEAT_DEFS:
+        cur[col] = pv(col, '无')
+
+    if request.method == 'POST':
+        def pick(name, options, default):
+            v = (request.form.get(name) or '').strip()
+            return v if v in options else default
+
+        cid = (request.form.get('cid') or '').strip()[:30]
+        rank = pick('rank', ATC_RANKS, '管制员')
+        platform = (request.form.get('platform') or '').strip()[:40] or '默认平台'
+        rating = pick('rating', ATC_RATINGS, '无')
+        try:
+            minutes = max(0, int(request.form.get('minutes') or 0))
+        except (TypeError, ValueError):
+            minutes = 0
+        instructor = (request.form.get('instructor') or '').strip()[:30]
+        allow_event = pick('allow_event', ATC_ONOFF, '关闭')
+        allow_online = pick('allow_online', ATC_ONOFF, '关闭')
+        current_seat = pick('current_seat', ['无'] + ATC_SEAT_CODES, '无')
+        fsd = (request.form.get('fsd') or '').strip()[:30]
+        seat_vals = {}
+        for col, code, label in ATC_SEAT_DEFS:
+            seat_vals[col] = pick(col, ATC_SEAT_STATES, '无')
+        if current_seat != '无':
+            col = ATC_SEAT_COL.get(current_seat)
+            if not col or seat_vals.get(col) not in ('可用', '见习'):
+                flash('当前席位只能选择权限概览中为「可用」或「见习」的席位，已自动设为「无」', 'warn')
+                current_seat = '无'
+        db.execute('INSERT OR REPLACE INTO atc_members('
+                   'user_id,atc_cid,atc_rank,platform,rating,atc_minutes,instructor,'
+                   'seat_del,seat_gnd,seat_twr,seat_ptwr,seat_app,seat_ctr,seat_fss,'
+                   'allow_event,allow_online,current_seat,fsd_last_login,updated_at'
+                   ') VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                   (uid, cid, rank, platform, rating, minutes, instructor,
+                    seat_vals['seat_del'], seat_vals['seat_gnd'], seat_vals['seat_twr'],
+                    seat_vals['seat_ptwr'], seat_vals['seat_app'], seat_vals['seat_ctr'],
+                    seat_vals['seat_fss'], allow_event, allow_online, current_seat, fsd, now_str()))
+        db.commit()
+        admin_log('保存管制席位权限：%s' % target['username'], target['username'])
+        flash('已保存 %s 的管制席位权限' % target['username'], 'ok')
+        return redirect(url_for('atc_page'))
+
+    form = []
+    form.append('<h2 class="pagetitle">编辑管制成员</h2>')
+    form.append('<p class="pagesub">%s（CID %s） ｜ 当前职位：%s ｜ <a href="/atc">返回管制席位</a></p>'
+                % (esc_html(target['nickname'] or target['username']), esc_html(str(target['id'])),
+                   esc_html(target['position'])))
+    form.append('<form class="card form" method="post">')
+    form.append('<div class="row2">'
+                '<label>CID<input name="cid" value="%s" maxlength="30"></label>'
+                '<label>职级%s</label></div>' % (esc_html(cur['cid']), _atc_sel('rank', ATC_RANKS, cur['rank'])))
+    form.append('<div class="row2">'
+                '<label>平台<input name="platform" value="%s" maxlength="40" placeholder="默认平台 / FSD / VATSIM / IVAO"></label>'
+                '<label>Rating%s</label></div>' % (esc_html(cur['platform']), _atc_sel('rating', ATC_RATINGS, cur['rating'])))
+    form.append('<div class="row2">'
+                '<label>管制时长（分钟）<input type="number" name="minutes" min="0" value="%d"></label>'
+                '<label>教员（CID / 呼号）<input name="instructor" value="%s" maxlength="30"></label></div>'
+                % (cur['minutes'], esc_html(cur['instructor'])))
+    form.append('<div class="row2">'
+                '<label>当前管制席位%s</label>'
+                '<label>FSD 最后登录<input name="fsd" value="%s" maxlength="30" placeholder="选填"></label></div>'
+                % (_atc_sel('current_seat', ['无'] + ATC_SEAT_CODES, cur['current_seat'], ATC_SEAT_LABEL), esc_html(cur['fsd'])))
+    form.append('<div class="row2">'
+                '<label>活动权限%s</label>'
+                '<label>在线权限%s</label></div>'
+                % (_atc_sel('allow_event', ATC_ONOFF, cur['allow_event']),
+                   _atc_sel('allow_online', ATC_ONOFF, cur['allow_online'])))
+    form.append('<h3>席位权限</h3><div class="atc-perm-grid">')
+    for col, code, label in ATC_SEAT_DEFS:
+        form.append('<label>%s %s%s</label>' % (code, esc_html(label), _atc_sel(col, ATC_SEAT_STATES, cur[col])))
+    form.append('</div>')
+    form.append('<p class="muted" style="font-size:12.5px">当前席位必须是对应权限为「可用」或「见习」的席位，否则保存时会被设为「无」。</p>')
+    form.append('<button class="btn" type="submit">保存席位权限</button> '
+                '<a class="btn ghost" href="/atc">取消</a>')
+    form.append('</form>')
+    return render(''.join(form), '编辑管制席位')
+
+
 @app.route('/sitemap')
 def sitemap_page():
     groups = [
@@ -7279,7 +7611,7 @@ def sitemap_page():
                    ('/guide', '新手指南'), ('/org', '组织结构'), ('/history', '航司大事记'), ('/about', '关于')]),
         ('个人与积分', [('/flights', '飞行记录'), ('/checkin', '每日签到'), ('/daily', '每日任务'), ('/lucky', '每日抽奖'),
                     ('/points', '积分明细'), ('/ranking', '排行榜'), ('/badges', '成就徽章'), ('/activity', '我的动态'),
-                    ('/apply', '晋升申请'), ('/exam', '晋升考试'), ('/atc-exam', '管制考试'), ('/shop', '积分商城'), ('/certificate', '飞行证书'),
+                    ('/apply', '晋升申请'), ('/exam', '晋升考试'), ('/atc-exam', '管制考试'), ('/atc', '管制席位'), ('/shop', '积分商城'), ('/certificate', '飞行证书'),
                     ('/favorites', '我的收藏'), ('/following', '我的关注'), ('/profile/export', '导出个人数据')]),
         ('飞行工具', [('/flightplan', '飞行计划'), ('/fuelcalc', '燃油计算'), ('/windcalc', '风分量'), ('/units', '单位换算'),
                    ('/worldclock', '世界时钟'), ('/boardingpass', '电子登机牌'), ('/weather', '基地天气'), ('/randomroute', '随机航线'),
@@ -8659,6 +8991,15 @@ FEATURE_HELP.append(('十一、管制考试（100 题 · 90 分及格）', [
 ]))
 
 
+FEATURE_HELP.append(('十二、管制席位权限', [
+    ('管制席位页', '访问 /atc：展示所有职位为「管制」的成员；顶部显示当前管制席位、管制成员数、在线管制数和管制考试入口。'),
+    ('席位权限', '每名管制成员可配置 DEL 放行 / GND 地面 / TWR 塔台 / PTWR / APP 进近 / CTR 区调 / FSS 七类席位权限，状态为「可用 / 见习 / 无」；并显示活动、在线状态。'),
+    ('成员资料', '显示 CID、姓名、职级、平台、Rating、管制时长、教员、FSD 最后登录、最后访问；可按 CID / 姓名 / 职级 / 平台 / Rating 搜索。'),
+    ('编辑权限', '董事长、副董事长、管理员以及「管制教员」打开 /atc 后可点「编辑」进入编辑页，设置席位权限、当前席位、职级、Rating、管制时长、教员、活动/在线状态；当前席位必须是可用或见习席位。普通成员只读。'),
+    ('成为管制', '先通过管制考试（100 题，90 分及格），联系 3107655912 进行语音通话面试；面试通过后由管理员在成员管理里设为「管制」，再在 /atc 分配席位权限。'),
+]))
+
+
 @app.route('/features')
 def features_page():
     u = current_user()
@@ -8674,7 +9015,7 @@ def features_page():
                        % (esc_html(n), how) for n, how in items)
         cards.append('<div class="card"><h3>%s</h3>%s</div>' % (esc_html(cat), rows))
     html = ('<h2 class="pagetitle">功能帮助</h2>'
-            '<p class="pagesub">本站目前共有 <b>301</b> 项功能 · 下面是各项功能的使用方法</p>'
+            '<p class="pagesub">本站目前共有 <b>302</b> 项功能 · 下面是各项功能的使用方法</p>'
             '<div class="card"><p class="muted">用页面右上角的「三条扛」菜单或手机底部导航进入各功能。'
             '遇到问题可在「帮助中心」反馈。</p></div>'
             + ''.join(cards))
