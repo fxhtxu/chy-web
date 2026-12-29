@@ -6908,7 +6908,7 @@ ATC_SA = [
 <text x="390" y="58" font-family="sans-serif" font-size="22" font-weight="700" fill="#00447b">MDA 620 (200)</text>
 <text x="60" y="165" font-family="sans-serif" font-size="15" fill="#6e6e73">进近图局部</text>
 </svg>""",
-     "kw": [["最低下降高度", "MDA"], ["200", "TDZ", "接地区", "入口", "高"]],
+     "kw": [["最低下降高度", "MDA"], ["200"], ["TDZ", "接地区", "入口", "场高", "离地", "高于"]],
      "why": "MDA 为最低下降高度 620 ft；括号内 200 是高于接地区/入口标高的高度。"},
     {"q": "图中标出了 IAF、FAF 和 MAPt。请分别写出这三个缩写的中文含义。",
      "svg": """<svg viewBox="0 0 620 190" width="100%" role="img" aria-label="IAF FAF MAPt">
