@@ -7427,15 +7427,22 @@ FEATURE_HELP = [
 
 @app.route('/features')
 def features_page():
+    u = current_user()
+    mgr = bool(u and is_manager(u))
+    admin_titles = {'公告/更新编辑', '合作伙伴/分公司管理'}
     cards = []
     for cat, items in FEATURE_HELP:
+        if not mgr and cat == '六、管理后台':
+            continue
+        if not mgr:
+            items = [(n, how) for n, how in items if n not in admin_titles]
         rows = ''.join('<details class="faq"><summary><b>%s</b></summary><p>%s</p></details>'
                        % (esc_html(n), how) for n, how in items)
         cards.append('<div class="card"><h3>%s</h3>%s</div>' % (esc_html(cat), rows))
     html = ('<h2 class="pagetitle">功能帮助</h2>'
             '<p class="pagesub">本站目前共有 <b>200</b> 项功能 · 下面是各项功能的使用方法</p>'
             '<div class="card"><p class="muted">用页面右上角的「三条扛」菜单或手机底部导航进入各功能。'
-            '遇到问题可在「帮助中心」反馈，或私信管理员 CHY9921。</p></div>'
+            '遇到问题可在「帮助中心」反馈。</p></div>'
             + ''.join(cards))
     return render(html, '功能帮助')
 
