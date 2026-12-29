@@ -369,6 +369,11 @@ CREATE TABLE IF NOT EXISTS exam_passes (
     user_id INTEGER NOT NULL, score INTEGER, total INTEGER,
     created_at TEXT NOT NULL, UNIQUE(user_id)
 );
+CREATE TABLE IF NOT EXISTS atc_exam_results (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL, score INTEGER NOT NULL, total INTEGER NOT NULL,
+    passed INTEGER DEFAULT 0, created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS docs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT, filename TEXT, uploaded_by INTEGER, created_at TEXT NOT NULL
@@ -1063,6 +1068,17 @@ details.faq p{margin:8px 0 0;color:var(--text-2);font-size:14px;line-height:1.7}
 .quizq{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:10px}
 .quizq p{font-weight:600;margin-bottom:8px}
 .quizopt{display:block;padding:4px 0;cursor:pointer;font-size:14px}
+.atc-sec{font-size:17px;color:var(--blue);margin:24px 0 10px;padding-left:10px;border-left:4px solid var(--blue)}
+.atcq p{font-weight:600;margin-bottom:8px}
+.atc-svg{margin:8px 0 4px;max-width:620px}
+.atc-svg svg{display:block;width:100%;height:auto;border-radius:8px}
+.atc-sa textarea{width:100%;margin-top:6px;min-height:76px;padding:10px;border:1px solid var(--border);border-radius:10px;font-size:14px;line-height:1.55;background:var(--surface);color:var(--text)}
+.atc-score{font-size:46px;font-weight:800;color:var(--blue);text-align:center;line-height:1.2}
+.atc-score span{font-size:20px;font-weight:600;color:var(--text-2)}
+.atc-verdict{text-align:center;font-size:18px;font-weight:700;margin:6px 0}
+.atc-result{text-align:center}
+.atc-wrongbody{font-size:13.5px;line-height:1.7;color:var(--text-2)}
+.atc-wrongbody p{margin:4px 0}
 .lkline{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)}
 .lkline:last-child{border-bottom:0}
 .lkbody{flex:1;min-width:0}
@@ -1435,7 +1451,7 @@ def home():
 <div class="hero-actions"><a class="btn big" href="/register">加入我们</a> <a class="btn big ghost" href="/routes">热门航线</a></div>
 </section>
 <div class="disclaimer"><b>免责声明：</b>本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益，仅用于模拟飞行交流。</div>
-<div class="card" style="text-align:center;margin-top:14px">本站目前共有 <b>300</b> 项功能 · <a href="/features"><b>功能帮助与使用说明 →</b></a></div>
+<div class="card" style="text-align:center;margin-top:14px">本站目前共有 <b>301</b> 项功能 · <a href="/features"><b>功能帮助与使用说明 →</b></a></div>
 <section class="stats">
 <div class="card stat"><div class="num">{{ n_user }}</div><div class="lbl">成员</div></div>
 <div class="card stat"><div class="num">{{ n_task }}</div><div class="lbl">执飞任务</div></div>
@@ -1466,6 +1482,7 @@ def home():
 <a class="chip" href="/seatmap">座位图</a>
 <a class="chip" href="/points">积分明细</a>
 <a class="chip" href="/apply">晋升申请</a>
+<a class="chip" href="/atc-exam">管制考试</a>
 <a class="chip" href="/daily">每日任务</a>
 <a class="chip" href="/shop">积分商城</a>
 <a class="chip" href="/certificate">飞行证书</a>
@@ -2723,7 +2740,7 @@ def help_page():
 def about_page():
     html = '''<h2 class="pagetitle">关于 CHY国际航空集团</h2>
 <div class="card"><h3>集团简介</h3><p>CHY国际航空集团（CHY International Airlines Group）是 <b>CTY 垂天云集团</b> 旗下公司，面向 RFS（Real Flight Simulator）的虚拟航司与连飞组织，主基地武汉天河机场（ZHHH），副基地成都双流机场（ZUUU），另有厦门高崎（ZSAM）、成都天府（ZUTF）基地。</p>
-<p class="muted">本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</p><p class="muted">本站目前共有 <b>300</b> 项功能 · <a href="/features">查看功能帮助</a></p></div>
+<p class="muted">本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</p><p class="muted">本站目前共有 <b>301</b> 项功能 · <a href="/features">查看功能帮助</a></p></div>
 <div class="two-col"><div class="card"><h3>联系我们</h3><ul class="kv">
 <li><span>QQ群</span><b>468838846</b></li><li><span>QQ群</span><b>721101069</b></li>
 <li><span>技术对接</span><b>CHY9921</b></li></ul></div>
@@ -3015,7 +3032,7 @@ def profile_page():
             '<div class="prog"><i style="width:%d%%"></i></div><p class="muted" style="font-size:12.5px">%s</p>'
             '<div class="chips" style="margin-top:10px"><a class="chip" href="/profile/edit">编辑资料</a>'
             '<a class="chip" href="/checkin">每日签到</a><a class="chip" href="/points">积分明细</a><a class="chip" href="/daily">每日任务</a><a class="chip" href="/shop">积分商城</a><a class="chip" href="/certificate">飞行证书</a>'
-            '<a class="chip" href="/apply">晋升申请</a><a class="chip" href="/activity">我的动态</a>'
+            '<a class="chip" href="/apply">晋升申请</a><a class="chip" href="/atc-exam">管制考试</a><a class="chip" href="/activity">我的动态</a>'
             '<a class="chip" href="/badges">成就徽章</a><a class="chip" href="/flightplan">飞行计划</a>'
             '<a class="chip" href="/flights/export">导出飞行日志 CSV</a><a class="chip" href="/messages">私信</a><a class="chip" href="/favorites">我的收藏</a><a class="chip" href="/following">我的关注</a><a class="chip" href="/profile/export">导出个人数据</a>'
             '<a class="chip" href="/invite">邀请好友</a><a class="chip" href="/monthly">月度报告</a><a class="chip" href="/calendar">飞行日历</a><a class="chip" href="/card">个人名片</a></div></div>'
@@ -3080,6 +3097,7 @@ def tools_page():
             ('/shop', '积分商城', '用积分兑换头衔'),
             ('/apply', '晋升申请', '申请职位晋升'),
             ('/exam', '晋升考试', '答对 8/11 题可申请晋升'),
+            ('/atc-exam', '管制考试', '100题·90分及格·通过晋升管制'),
             ('/certificate', '飞行证书', '可打印的飞行证书'),
             ('/card', '个人名片', '可打印的飞行员名片'),
             ('/monthly', '月度报告', '本月飞行总结'),
@@ -4685,7 +4703,7 @@ def activity_page():
     return render(html, '我的动态')
 
 
-APPLY_POSITIONS = [('学员', 0), ('副驾驶', 50), ('机长', 200), ('管制', 100), ('导航员', 50)]
+APPLY_POSITIONS = [('学员', 0), ('副驾驶', 50), ('机长', 200), ('导航员', 50)]
 
 
 @app.route('/apply', methods=['GET', 'POST'])
@@ -4723,7 +4741,7 @@ def apply_page():
     exam = db.execute('SELECT score,total FROM exam_passes WHERE user_id=?', (u['id'],)).fetchone()
     exam_txt = ('已通过（%d/%d）' % (exam['score'], exam['total'])) if exam else '未通过（需 ≥8/11 题）'
     head = ('<h2 class="pagetitle">职位晋升申请</h2>'
-            '<p class="pagesub">当前职位：<b>%s</b> ｜ 当前积分：<b>%d</b> ｜ 晋升考试：%s ｜ <a href="/exam">去考试</a></p>'
+            '<p class="pagesub">当前职位：<b>%s</b> ｜ 当前积分：<b>%d</b> ｜ 晋升考试：%s ｜ <a href="/exam">去考试</a> ｜ <a href="/atc-exam">管制考试（100题，90分及格）</a></p>'
             % (u['position'], int(u['points'] or 0), exam_txt))
     html = (head +
             '<form class="card form" method="post"><h3>提交申请</h3>'
@@ -5288,6 +5306,7 @@ drawSeat();
 @app.route('/changelog')
 def changelog_page():
     versions = [
+        ('v3.6', '2026-12-29', '新增管制考试：100 题（90 道单选 + 10 道航图释义简答），满分 100 分，90 分及以上及格；通过后职位自动晋升为「管制」。题库覆盖空管规则与间隔、空域与 RVSM、航空气象、航图与仪表进近、通信与应急、导航/尾流/NOTAM/机场；航图题要求解释图中标注含义、按关键词评分。'),
         ('v3.5', '2026-12-29', '新增行为准则韩文版 PDF（행동 강령 · CHY Group Rules of Conduct, Korean Version），资料文件页可下载。'),
         ('v3.4', '2026-12-29', '每日签到奖励调整为每次 +9999999 积分（每天一次）；补签昨天仍扣 10 积分；相关规则说明同步更新。'),
         ('v3.3', '2026-12-29', '按用户要求取消登录会话 7 天有效期与登录/注册验证码 10 分钟时效：登录状态保持到退出登录或关闭浏览器；人机验证、同站来源校验、UA 拦截、限流与失败锁定等其余安全措施保留。'),
@@ -5687,7 +5706,7 @@ def stats_page():
         return ''.join('<tr><td>%s</td><td>%d</td><td>%d</td></tr>' % (esc_html(r[0] or '—'), r[1], r[2]) for r in rows)
     rt = tbl([(r['route'], r['c'], r['s']) for r in routes_rows], '航线', '次数', '分钟')
     at = tbl([(r['ac'], r['c'], r['s']) for r in ac_rows], '机型', '次数', '分钟')
-    html = ('<h2 class="pagetitle">数据统计</h2><p class="pagesub">全站数据概览 · 本站现有 300 项功能</p>'
+    html = ('<h2 class="pagetitle">数据统计</h2><p class="pagesub">全站数据概览 · 本站现有 301 项功能</p>'
             '<section class="stats">' + st + '</section>'
             '<div class="card"><h3>近 6 个月全站飞行分钟</h3>' + chart + '</div>'
             '<div class="two-col"><div class="card"><h3>最热门航线</h3><table class="tbl"><thead><tr><th>航线</th><th>次数</th><th>分钟</th></tr></thead><tbody>' + rt + '</tbody></table></div>'
@@ -6385,7 +6404,7 @@ def guide_page():
     html = ('<h2 class="pagetitle">新手指南</h2><p class="pagesub">加入 CHY 国际航空集团从这里开始</p>' + cards +
             '<div class="card"><h3>快速入口</h3><div class="chips">'
             '<a class="chip" href="/register">注册</a><a class="chip" href="/checkin">每日签到</a><a class="chip" href="/phrases">陆空通话</a>'
-            '<a class="chip" href="/exam">晋升考试</a><a class="chip" href="/flights">飞行记录</a><a class="chip" href="/tasks">执飞任务</a>'
+            '<a class="chip" href="/exam">晋升考试</a><a class="chip" href="/atc-exam">管制考试</a><a class="chip" href="/flights">飞行记录</a><a class="chip" href="/tasks">执飞任务</a>'
             '<a class="chip" href="/forum">讨论区</a><a class="chip" href="/quiz">知识问答</a></div></div>')
     return render(html, '新手指南')
 
@@ -6474,6 +6493,506 @@ def lucky_draw():
     return redirect(url_for('lucky_page'))
 
 
+ATC_SECTIONS = [
+    ('一、空管规则与间隔', 15),
+    ('二、空域、高度表与 RVSM', 15),
+    ('三、航空气象', 15),
+    ('四、航图与仪表进近', 18),
+    ('五、通信、监视与应急', 15),
+    ('六、导航、尾流、NOTAM 与机场', 12),
+]
+
+ATC_MC = [
+    # 一、空管规则与间隔（15）
+    {"q": "雷达管制中，同一高度、同一航迹上两架航空器之间通常使用的最小雷达间隔是多少？",
+     "opts": ["3 海里", "5 海里", "10 海里", "20 海里"], "ans": "5 海里",
+     "why": "ICAO 标准雷达间隔通常为 5 海里；特定终端区可按规章缩小。"},
+    {"q": "ATC 指令“立即左转航向 030”时，飞行员应：",
+     "opts": ["完成当前检查单后再转", "立即执行，如有安全顾虑立即说明", "先询问原因再执行", "等待下一次指令"],
+     "ans": "立即执行，如有安全顾虑立即说明",
+     "why": "“立即”要求马上执行；不能执行或安全受威胁时必须立即说明。"},
+    {"q": "飞行员收到“保持 250 节”但性能无法保持，正确做法是：",
+     "opts": ["先照做，落地后再报告", "回复“无法执行”并说明可保持的速度", "不予理会", "回复“Wilco”后保持当前速度"],
+     "ans": "回复“无法执行”并说明可保持的速度",
+     "why": "不能执行时必须明确报告“无法执行”，并给出可执行速度，由 ATC 协调。"},
+    {"q": "进近管制指令“保持 180 节至距接地点 10 海里”，含义是：",
+     "opts": ["现在立即减到 180 节", "保持 180 节至距接地点 10 海里，之后按后续指令", "到 10 海里后不再限速", "保持 180 节直到接地"],
+     "ans": "保持 180 节至距接地点 10 海里，之后按后续指令",
+     "why": "这是速度限制到点的指令；到达指定点后按后续指令执行。"},
+    {"q": "“最低雷达引导高度（MVA）”是指：",
+     "opts": ["雷达引导区域内保证超障的最低高度", "航空器只能飞的最低巡航高度", "机场附近的最低等待高度", "雷达天线的最低工作高度"],
+     "ans": "雷达引导区域内保证超障的最低高度",
+     "why": "MVA 用于雷达引导时保证航空器与障碍物保持安全超障。"},
+    {"q": "“radar identified（已雷达识别）”的含义是：",
+     "opts": ["航空器已接通雷达应答机", "ATC 已通过雷达确定该航空器的位置和身份", "航空器已进入雷达管制区", "航空器已获得仪表进近许可"],
+     "ans": "ATC 已通过雷达确定该航空器的位置和身份",
+     "why": "已识别表示 ATC 已确定雷达目标与对应航空器的关系。"},
+    {"q": "ATC 指令“hold short of runway 27L”，飞行员应：",
+     "opts": ["在 27L 跑道等待位置等待，不得进入跑道", "进入 27L 跑道等待", "立即穿越 27L 跑道", "在 27L 跑道上等待起飞许可"],
+     "ans": "在 27L 跑道等待位置等待，不得进入跑道",
+     "why": "hold short 是跑道外等待；未获许可不得越过等待位置。"},
+    {"q": "“line up and wait”表示：",
+     "opts": ["可以进入跑道等待，但不得起飞", "可以起飞", "在跑道外等待", "可以穿越跑道"],
+     "ans": "可以进入跑道等待，但不得起飞",
+     "why": "line up and wait 只允许进跑道等待；起飞仍需起飞许可。"},
+    {"q": "指令“descend at pilot's discretion to 6000 ft”表示：",
+     "opts": ["必须立即下降到 6000 ft", "可自行决定开始下降的时机，但不得低于 6000 ft", "保持当前高度，等待进一步指令", "下降到 6000 ft 后立即进近"],
+     "ans": "可自行决定开始下降的时机，但不得低于 6000 ft",
+     "why": "pilot's discretion 允许飞行员选择下降时机，但必须遵守指定高度限制。"},
+    {"q": "ATC 指令“squawk ident”，飞行员应：",
+     "opts": ["按下应答机的 IDENT 按钮", "把应答机调到 0000", "关闭应答机", "把应答机调到 7500"],
+     "ans": "按下应答机的 IDENT 按钮",
+     "why": "IDENT 使应答机发出识别脉冲，便于 ATC 识别目标。"},
+    {"q": "ATIS 信息代号（如 Information B）表示：",
+     "opts": ["机场标高的编号", "飞行员首次联系 ATC 时应报告已抄收的 ATIS 代号", "起飞跑道的编号", "本场气压值"],
+     "ans": "飞行员首次联系 ATC 时应报告已抄收的 ATIS 代号",
+     "why": "ATIS 代号用于确认飞行员掌握当前通播信息，首次联系时应报告。"},
+    {"q": "以下哪组指令必须完整复诵？",
+     "opts": ["高度、航向、速度、进跑道/起飞/落地许可等", "仅高度指令", "仅起飞和落地许可", "只有 ATC 要求时才复诵"],
+     "ans": "高度、航向、速度、进跑道/起飞/落地许可等",
+     "why": "涉及安全的关键指令必须复诵；高度、航向、速度、跑道许可属于必须复诵内容。"},
+    {"q": "收到“go around（复飞）”指令后，飞行员应：",
+     "opts": ["继续进近争取落地", "立即执行复飞，建立正爬升并向 ATC 报告", "保持当前高度", "等待 ATC 进一步说明"],
+     "ans": "立即执行复飞，建立正爬升并向 ATC 报告",
+     "why": "复飞指令必须立即执行；建立爬升和净空后向 ATC 报告。"},
+    {"q": "当 ATC 仅提供交通信息时，谁负责保持航空器之间的间隔？",
+     "opts": ["飞行员自行负责间隔", "ATC 仍负责间隔", "双方都不负责", "由机场塔台负责"],
+     "ans": "ATC 仍负责间隔",
+     "why": "仅提供交通信息时，间隔责任仍在 ATC；若明确要求“保持目视间隔”，则由飞行员承担相应责任。"},
+    {"q": "“resume own navigation”表示：",
+     "opts": ["恢复按自己计划航路飞行", "立即返航", "取消仪表飞行规则", "联系下一管制单位"],
+     "ans": "恢复按自己计划航路飞行",
+     "why": "resume own navigation 表示恢复自主导航，仍须遵守高度和 ATC 间隔指令。"},
+
+    # 二、空域、高度表与 RVSM（15）
+    {"q": "航空器上升通过过渡高度（TA）时，应：",
+     "opts": ["把气压基准由 QNH 调到标准气压", "把气压基准由标准气压调到 QNH", "关闭高度表", "保持 QNH 直到巡航"],
+     "ans": "把气压基准由 QNH 调到标准气压",
+     "why": "上升通过 TA 时由 QNH 转为 STD；下降通过 TL 时由 STD 转为 QNH。"},
+    {"q": "航空器下降通过过渡高度层（TL）时，应：",
+     "opts": ["由标准气压调到 QNH", "由 QNH 调到标准气压", "保持标准气压直到落地", "把高度表拨到 QFE"],
+     "ans": "由标准气压调到 QNH",
+     "why": "下降通过过渡高度层时，气压基准由 STD 改为 QNH。"},
+    {"q": "QNH 是指：",
+     "opts": ["修正海平面气压，落地读数为机场标高", "场压，落地读数为 0", "标准大气压 1013.25 hPa", "机场最低气压"],
+     "ans": "修正海平面气压，落地读数为机场标高",
+     "why": "QNH 把气压修正到海平面，使用 QNH 落地时高度表读数为机场标高。"},
+    {"q": "QFE 是指：",
+     "opts": ["场压，落地读数为 0", "修正海平面气压", "标准气压", "机场温度"],
+     "ans": "场压，落地读数为 0",
+     "why": "QFE 以机场场面气压为基准，落地时高度表读数为零。"},
+    {"q": "RVSM 空域中，FL290 至 FL410 之间的垂直间隔通常是多少？",
+     "opts": ["500 ft", "1000 ft", "2000 ft", "3000 ft"],
+     "ans": "1000 ft",
+     "why": "RVSM 将 FL290 至 FL410 的垂直间隔由 2000 ft 缩小到 1000 ft。"},
+    {"q": "航空器进入 RVSM 空域运行的前提是：",
+     "opts": ["航空器与机组均获批准且设备符合要求", "只要有应答机即可", "只要飞行员口头申请即可", "只在白天运行即可"],
+     "ans": "航空器与机组均获批准且设备符合要求",
+     "why": "RVSM 需要航空器、机组和维修方案均获得相应批准，高度表等设备满足精度要求。"},
+    {"q": "飞行高度层（FL）的定义是：",
+     "opts": ["以标准气压 1013.25 hPa 为基准、每 100 ft 为一层的高度", "以 QNH 为基准的高度", "以 QFE 为基准的高度", "以机场标高为基准的高度"],
+     "ans": "以标准气压 1013.25 hPa 为基准、每 100 ft 为一层的高度",
+     "why": "FL 使用标准气压基准，以 100 ft 为增量表示。"},
+    {"q": "在低温条件下，气压高度表指示高度与真实高度的关系是：",
+     "opts": ["指示高度偏高，真实高度偏低", "指示高度偏低，真实高度偏高", "两者始终相等", "只在高原机场有差异"],
+     "ans": "指示高度偏高，真实高度偏低",
+     "why": "低温使空气密度增大；气压高度表会高于真实高度，超障时要考虑这一误差。"},
+    {"q": "以下哪项会使密度高度增大？",
+     "opts": ["高温、高湿、高标高、低气压", "低温、干燥、低标高、高气压", "低温、高气压、低标高", "标准大气条件"],
+     "ans": "高温、高湿、高标高、低气压",
+     "why": "密度高度随气温、湿度、机场标高增加而升高，随气压降低而升高。"},
+    {"q": "ICAO A 类空域的特点是：",
+     "opts": ["仅允许 IFR，所有航空器提供间隔", "IFR、VFR 均可，VFR 之间只提供交通信息", "不允许 IFR", "没有任何交通服务"],
+     "ans": "仅允许 IFR，所有航空器提供间隔",
+     "why": "A 类空域只允许 IFR，所有航空器均接受 ATC 间隔服务。"},
+    {"q": "ICAO C 类空域中，下列哪项正确？",
+     "opts": ["IFR 与所有航空器之间提供间隔，VFR 之间只提供交通信息", "仅 IFR 可进入", "VFR 之间也提供间隔", "不提供 IFR 间隔"],
+     "ans": "IFR 与所有航空器之间提供间隔，VFR 之间只提供交通信息",
+     "why": "C 类空域 IFR 和 VFR 都可进入；IFR 与 IFR/VFR 均有间隔，VFR 之间提供交通信息。"},
+    {"q": "ICAO G 类空域的主要特点是：",
+     "opts": ["不提供 ATC 间隔", "仅允许 IFR", "所有航空器都必须接受间隔", "禁止 VFR"],
+     "ans": "不提供 ATC 间隔",
+     "why": "G 类为非管制空域，不提供 ATC 间隔服务。"},
+    {"q": "应答机编码 7500、7600、7700 分别表示：",
+     "opts": ["劫机、通信失效、紧急", "通信失效、劫机、紧急", "紧急、劫机、通信失效", "普通、等待、紧急"],
+     "ans": "劫机、通信失效、紧急",
+     "why": "7500 为非法干扰（劫机），7600 为通信失效，7700 为紧急情况。"},
+    {"q": "标准气压基准（STD）通常用于：",
+     "opts": ["过渡高度层以上的高空飞行", "机场地面滑行", "进近落地阶段", "等待航线以下"],
+     "ans": "过渡高度层以上的高空飞行",
+     "why": "高空航路使用标准气压基准，以保证各航空器高度层基准一致。"},
+    {"q": "机场标高 1000 ft，QNH 恰好为 1013 hPa。若把高度表拨到 QNH，则在地面时气压高度表读数约为：",
+     "opts": ["0 ft", "1000 ft", "2000 ft", "3000 ft"],
+     "ans": "1000 ft",
+     "why": "QNH 为 1013 hPa（接近标准气压），气压高度等于机场标高，约 1000 ft。"},
+
+    # 三、航空气象（15）
+    {"q": "METAR 报告“VRB02MPS”表示：",
+     "opts": ["风向不定，风速 2 m/s", "风向 020°，风速 2 m/s", "风向 200°，风速 2 m/s", "静风，风速 2 m/s"],
+     "ans": "风向不定，风速 2 m/s",
+     "why": "VRB 表示风向不定，02MPS 表示 2 米/秒。"},
+    {"q": "METAR 中的“CAVOK”表示：",
+     "opts": ["能见度 ≥10 km、无低于 1500 m/5000 ft 的云、无重要天气", "能见度 10 km 且有大雨", "云底高 1500 ft 且无风", "只有轻微降水"],
+     "ans": "能见度 ≥10 km、无低于 1500 m/5000 ft 的云、无重要天气",
+     "why": "CAVOK 是 Ceiling and Visibility OK 的缩写，表示能见度、云和天气均达到规定标准。"},
+    {"q": "TAF 中的“TEMPO”表示：",
+     "opts": ["短时间内天气会出现波动", "天气会逐渐变化", "天气将持续稳定", "机场关闭"],
+     "ans": "短时间内天气会出现波动",
+     "why": "TEMPO 表示短时间内短暂波动，通常每次持续不超过一小时。"},
+    {"q": "TAF 中的“BECMG”表示：",
+     "opts": ["天气逐渐变化", "短时波动", "雷暴", "能见度良好"],
+     "ans": "天气逐渐变化",
+     "why": "BECMG 表示天气在指定时段内逐渐变为新的状态。"},
+    {"q": "METAR 中“Q1024”表示：",
+     "opts": ["QNH 为 1024 hPa", "QFE 为 1024 hPa", "能见度 1024 m", "露点为 10.24°C"],
+     "ans": "QNH 为 1024 hPa",
+     "why": "Q 表示 QNH，1024 为百帕值。"},
+    {"q": "天气现象“FZRA”表示：",
+     "opts": ["冻雨", "冻雾", "雷雨", "雨夹雪"],
+     "ans": "冻雨",
+     "why": "FZ 为 freezing，RA 为 rain，FZRA 即冻雨。"},
+    {"q": "天气现象“TSRA”表示：",
+     "opts": ["雷雨", "小雨", "阵雨", "冻雨"],
+     "ans": "雷雨",
+     "why": "TS 为 thunderstorm，RA 为 rain，TSRA 即雷雨。"},
+    {"q": "天气现象“GR”表示：",
+     "opts": ["冰雹", "霰", "雨夹雪", "冰晶"],
+     "ans": "冰雹",
+     "why": "GR 为 hail（冰雹）；GS 通常表示小冰雹/霰。"},
+    {"q": "进近中遭遇低空风切变时，正确的做法是：",
+     "opts": ["立即执行风切变改出程序，保持操纵并报告 ATC", "减小推力保持下滑道", "继续进近争取接地", "关闭自动驾驶并加速"],
+     "ans": "立即执行风切变改出程序，保持操纵并报告 ATC",
+     "why": "风切变会严重影响性能，应立即执行改出程序，建立正爬升并报告。"},
+    {"q": "RVR 是指：",
+     "opts": ["沿跑道方向的跑道视程", "气象能见度", "云的垂直高度", "跑道长度"],
+     "ans": "沿跑道方向的跑道视程",
+     "why": "RVR（Runway Visual Range）是飞行员沿跑道方向能看到的距离。"},
+    {"q": "METAR 中“M04/M12”表示：",
+     "opts": ["温度 -4°C，露点 -12°C", "温度 4°C，露点 12°C", "温度 -4°F，露点 -12°F", "温度 -4°C，露点 12°C"],
+     "ans": "温度 -4°C，露点 -12°C",
+     "why": "M 表示零下；M04 为 -4°C，M12 为 -12°C，湿度差较大。"},
+    {"q": "TAF 中“BECMG 0608”表示：",
+     "opts": ["在 06:00–08:00 UTC 期间逐渐变化", "在 06:00 之前天气改善", "能见度 600–800 m", "持续到 08:00 的雷暴"],
+     "ans": "在 06:00–08:00 UTC 期间逐渐变化",
+     "why": "BECMG 后接时间，表示在该时段内天气逐渐转变。"},
+    {"q": "以下哪组条件最容易产生积冰？",
+     "opts": ["0°C 至 -20°C 且有可见水汽", "10°C 以下且空气干燥", "-40°C 以下且晴朗", "高温高湿"],
+     "ans": "0°C 至 -20°C 且有可见水汽",
+     "why": "过冷水滴在 0°C 至约 -20°C 最易在机体表面结冰。"},
+    {"q": "逆温层对天气的主要影响是：",
+     "opts": ["层结稳定，易使低能见度和污染物聚集", "加剧垂直对流", "必然产生雷暴", "使风速减弱"],
+     "ans": "层结稳定，易使低能见度和污染物聚集",
+     "why": "逆温抑制垂直运动，容易形成雾、霾和污染物积聚。"},
+    {"q": "微下击暴流（microburst）的典型特征是：",
+     "opts": ["近地面强下沉气流和强外流，先顶风后顺风切变", "持续稳定的上升气流", "大范围缓慢增温", "只在夜间出现"],
+     "ans": "近地面强下沉气流和强外流，先顶风后顺风切变",
+     "why": "微下击暴流造成强烈下沉和近地面辐散，进近中会先遇顶风增升、再遇顺风掉高度。"},
+
+    # 四、航图与仪表进近（18）
+    {"q": "ILS 标准下滑道的典型角度是：",
+     "opts": ["3°", "5°", "7°", "10°"],
+     "ans": "3°",
+     "why": "ILS 下滑道通常约 3°，具体以进近图公布为准。"},
+    {"q": "MDA 与 DA 的主要区别是：",
+     "opts": ["MDA 用于非精密进近，DA 用于精密/APV 进近", "MDA 只用于夜间", "DA 只用于等待航线", "两者完全相同"],
+     "ans": "MDA 用于非精密进近，DA 用于精密/APV 进近",
+     "why": "非精密进近使用最低下降高度 MDA；精密/APV 使用决断高度 DA。"},
+    {"q": "航图上的“IAF”表示：",
+     "opts": ["初始进近定位点", "最后进近定位点", "复飞点", "中间进近定位点"],
+     "ans": "初始进近定位点",
+     "why": "IAF = Initial Approach Fix，初始进近定位点。"},
+    {"q": "航图上的“FAF”表示：",
+     "opts": ["最后进近定位点", "初始进近定位点", "复飞点", "等待定位点"],
+     "ans": "最后进近定位点",
+     "why": "FAF = Final Approach Fix，最后进近定位点。"},
+    {"q": "航图上的“MAPt”表示：",
+     "opts": ["复飞点", "初始进近定位点", "最后进近定位点", "等待定位点"],
+     "ans": "复飞点",
+     "why": "MAPt = Missed Approach Point，复飞点。"},
+    {"q": "“MSA”通常表示：",
+     "opts": ["以某定位点为中心、25 海里扇区内的最低安全高度", "等待航线最低高度", "机场场面最低高度", "最低下降高度"],
+     "ans": "以某定位点为中心、25 海里扇区内的最低安全高度",
+     "why": "MSA 是扇区内保证超障的最低安全高度，通常以 25 NM 为半径。"},
+    {"q": "“MHA”通常表示：",
+     "opts": ["最低等待高度", "最低安全高度", "最低下降高度", "最低雷达引导高度"],
+     "ans": "最低等待高度",
+     "why": "MHA 是等待航线的最低等待高度。"},
+    {"q": "标准等待航线通常是：",
+     "opts": ["右转，14,000 ft 及以下出航边飞行 1 分钟", "左转，出航边 2 分钟", "右转，出航边 2 分钟", "左转，出航边 1 分钟"],
+     "ans": "右转，14,000 ft 及以下出航边飞行 1 分钟",
+     "why": "标准等待为右转；14,000 ft 及以下出航 1 分钟，以上 1.5 分钟。"},
+    {"q": "非标准等待航线是指：",
+     "opts": ["左转等待", "右转等待", "等待高度低于 MHA", "不使用计时"],
+     "ans": "左转等待",
+     "why": "非标准等待为左转，必须在航图上明确标注。"},
+    {"q": "VOR 径向线“R-180”表示：",
+     "opts": ["从 VOR 台向磁南方位的径向线", "航空器航向 180°", "VOR 频率 180 MHz", "距离 VOR 180 海里"],
+     "ans": "从 VOR 台向磁南方位的径向线",
+     "why": "Radial 是从 VOR 台向外画出的磁方位线；R-180 即磁南方位。"},
+    {"q": "DME 测得的距离是：",
+     "opts": ["航空器到 DME 台之间的斜距", "水平地面距离", "航路距离", "跑道长度"],
+     "ans": "航空器到 DME 台之间的斜距",
+     "why": "DME 提供的是询问机与应答台之间的斜距，高度越高误差越大。"},
+    {"q": "DME 圆弧进近中的“DME arc”是指：",
+     "opts": ["以 DME 台为圆心保持固定距离的圆弧航迹", "以机场为圆心的圆周", "等待航线的入航边", "跑道中心线延长线"],
+     "ans": "以 DME 台为圆心保持固定距离的圆弧航迹",
+     "why": "DME arc 通过保持与 DME 台的固定距离来飞圆弧。"},
+    {"q": "SID 和 STAR 分别表示：",
+     "opts": ["标准仪表离场程序和标准仪表进场程序", "标准进近图和等待程序", "雷达引导和目视盘旋", "机场图和航行资料汇编"],
+     "ans": "标准仪表离场程序和标准仪表进场程序",
+     "why": "SID = Standard Instrument Departure，STAR = Standard Instrument Arrival。"},
+    {"q": "“RVR 550”表示：",
+     "opts": ["跑道视程为 550 米", "能见度为 550 英尺", "云底高为 550 米", "跑道长度为 550 米"],
+     "ans": "跑道视程为 550 米",
+     "why": "RVR 是跑道视程，单位通常为米。"},
+    {"q": "进近图标注“MDA 620 (200)”，括号内 200 表示：",
+     "opts": ["高于接地区/入口标高的高度", "能见度 200 米", "离场高度 200 ft", "MDA 的修正值"],
+     "ans": "高于接地区/入口标高的高度",
+     "why": "MDA 为最低下降高度 620 ft；括号内为高于接地区或入口标高的高度。"},
+    {"q": "“step-down fix（阶梯下降定位点）”的作用是：",
+     "opts": ["在满足条件时允许下降到下一级高度", "飞越该点后必须复飞", "该点之后必须保持平飞", "表示最后进近定位点"],
+     "ans": "在满足条件时允许下降到下一级高度",
+     "why": "阶梯下降定位点允许航空器在该点下降到较低的公布高度继续进近。"},
+    {"q": "等待航线的出航边计时通常从何时开始？",
+     "opts": ["正切等待定位点或 VOR 台站时", "进入等待航线时", "开始转弯时", "到达等待高度时"],
+     "ans": "正切等待定位点或 VOR 台站时",
+     "why": "出航边计时通常从正切定位点/台站开始，到开始转弯为止。"},
+    {"q": "最后进近航段通常开始于：",
+     "opts": ["最后进近定位点 FAF", "初始进近定位点 IAF", "复飞点 MAPt", "中间进近定位点 IF"],
+     "ans": "最后进近定位点 FAF",
+     "why": "最后进近航段从 FAF 开始，至复飞点或接地。"},
+
+    # 五、通信、监视与应急（15）
+    {"q": "“MAYDAY”和“PAN-PAN”的主要区别是：",
+     "opts": ["MAYDAY 表示遇险；PAN-PAN 表示紧急", "两者完全一样", "MAYDAY 用于地面，PAN-PAN 用于空中", "PAN-PAN 比 MAYDAY 更危险"],
+     "ans": "MAYDAY 表示遇险；PAN-PAN 表示紧急",
+     "why": "MAYDAY 用于遇险（distress），PAN-PAN 用于紧急但尚未到遇险程度。"},
+    {"q": "航空紧急频率是：",
+     "opts": ["121.5 MHz", "118.0 MHz", "108.1 MHz", "131.0 MHz"],
+     "ans": "121.5 MHz",
+     "why": "121.5 MHz 是国际航空紧急频率。"},
+    {"q": "应答机编码 7600 表示：",
+     "opts": ["通信失效", "劫机", "紧急情况", "等待许可"],
+     "ans": "通信失效",
+     "why": "7600 为无线电通信失效；7500 为劫机，7700 为紧急。"},
+    {"q": "当 TCAS 发出的 RA 与 ATC 指令冲突时，飞行员应：",
+     "opts": ["先按 RA 操作，并尽快通知 ATC", "严格按 ATC 指令", "忽略 RA", "先询问 ATC 再操作"],
+     "ans": "先按 RA 操作，并尽快通知 ATC",
+     "why": "TCAS RA 是避免碰撞的紧急指令，优先执行，然后通知 ATC。"},
+    {"q": "飞行员报告“minimum fuel”和“MAYDAY FUEL”的区别是：",
+     "opts": ["前者表示最低油量，后者表示燃油紧急", "两者相同", "前者表示已无燃油", "后者只用于地面"],
+     "ans": "前者表示最低油量，后者表示燃油紧急",
+     "why": "Minimum fuel 表示到达备降场后余油不多；Mayday fuel 表示燃油紧急，需要优先处置。"},
+    {"q": "航空器遇到多重紧急情况时，飞行员应遵循的优先级是：",
+     "opts": ["先操纵飞机，再导航，最后通信", "先通信，再导航，最后操纵", "先导航，再通信，最后操纵", "先关闭所有设备再处理"],
+     "ans": "先操纵飞机，再导航，最后通信",
+     "why": "Aviate, Navigate, Communicate：先保证飞机安全，再导航，再通信。"},
+    {"q": "无线电通话中的“say again”表示：",
+     "opts": ["请再说一遍", "请重复你的地址", "请说慢一点", "请确认"],
+     "ans": "请再说一遍",
+     "why": "Say again 是要求对方重复刚才的内容。"},
+    {"q": "ADS-B Out 的含义是：",
+     "opts": ["航空器向外广播位置、高度、速度等监视信息", "航空器接收雷达信号", "航空器自动发送放行许可", "航空器自动报告天气"],
+     "ans": "航空器向外广播位置、高度、速度等监视信息",
+     "why": "ADS-B Out 由航空器自动广播监视数据，供地面和其他航空器接收。"},
+    {"q": "Mode C 应答机主要提供：",
+     "opts": ["气压高度信息", "航空器型号", "飞行员姓名", "目的地机场"],
+     "ans": "气压高度信息",
+     "why": "Mode C 在应答中附带气压高度信息。"},
+    {"q": "飞行员回复“unable”表示：",
+     "opts": ["无法执行该指令", "可以执行", "正在执行", "已经完成"],
+     "ans": "无法执行该指令",
+     "why": "Unable 表示无法执行，应说明原因或提供可行替代。"},
+    {"q": "“standby”表示：",
+     "opts": ["稍等，随后联系", "请立即执行", "取消刚才的指令", "确认收到"],
+     "ans": "稍等，随后联系",
+     "why": "Standby 表示请等待，管制员随后会联系。"},
+    {"q": "“go ahead”表示：",
+     "opts": ["请讲", "请稍等", "请重复", "请确认"],
+     "ans": "请讲",
+     "why": "Go ahead 是允许对方开始讲话。"},
+    {"q": "“radar service terminated”表示：",
+     "opts": ["雷达服务终止，之后按程序或非雷达间隔飞行", "可以关闭应答机", "雷达已失效，所有航空器立即返航", "已获得进近许可"],
+     "ans": "雷达服务终止，之后按程序或非雷达间隔飞行",
+     "why": "该通知表示 ATC 不再提供雷达服务，后续按相应程序执行。"},
+    {"q": "ELT 406 MHz 的主要用途是：",
+     "opts": ["应急定位发射机，用于卫星搜救", "机场导航台", "空中交通管制雷达", "气象雷达"],
+     "ans": "应急定位发射机，用于卫星搜救",
+     "why": "ELT 在事故或迫降时发出遇险信号，406 MHz 用于卫星搜救。"},
+    {"q": "“Roger”和“Wilco”的区别是：",
+     "opts": ["Roger 表示收到；Wilco 表示收到并执行", "两者相同", "Roger 表示拒绝；Wilco 表示同意", "Roger 只用于地面，Wilco 只用于空中"],
+     "ans": "Roger 表示收到；Wilco 表示收到并执行",
+     "why": "Roger 仅表示收到；Wilco = will comply，表示收到并将执行。"},
+
+    # 六、导航、尾流、NOTAM 与机场（12）
+    {"q": "VOR 的工作频率范围是：",
+     "opts": ["108.0–117.95 MHz", "118.0–136.975 MHz", "190–535 kHz", "329–335 MHz"],
+     "ans": "108.0–117.95 MHz",
+     "why": "VOR 使用 108.0–117.95 MHz，ILS 航向道占用其中部分频段。"},
+    {"q": "ILS 航向道（Localizer）的工作频率范围是：",
+     "opts": ["108.10–111.95 MHz", "118.0–136.975 MHz", "190–535 kHz", "962–1213 MHz"],
+     "ans": "108.10–111.95 MHz",
+     "why": "ILS 航向道使用 108.10–111.95 MHz，与 VOR 频段部分重叠。"},
+    {"q": "NDB 的工作频率范围是：",
+     "opts": ["190–535 kHz", "108.0–117.95 MHz", "118.0–136.975 MHz", "1030–1090 MHz"],
+     "ans": "190–535 kHz",
+     "why": "NDB 使用中低频 190–535 kHz。"},
+    {"q": "ICAO 尾流类别中，A380 属于：",
+     "opts": ["超重型（Super/J）", "重型（Heavy/H）", "中型（Medium/M）", "轻型（Light/L）"],
+     "ans": "超重型（Super/J）",
+     "why": "A380 单独列为超重型（Super/J）；B747 等属于重型。"},
+    {"q": "关于尾流，下列说法正确的是：",
+     "opts": ["尾流涡旋形成于重型机后下方，轻型机应避免在其后下方飞行", "尾流只存在于跑道表面", "轻型机的尾流比重型机更强", "尾流在无风时立即消失"],
+     "ans": "尾流涡旋形成于重型机后下方，轻型机应避免在其后下方飞行",
+     "why": "尾流由翼尖涡形成，在重型机后下方最强，轻型机受危害更大。"},
+    {"q": "NOTAM 中的“U/S”表示：",
+     "opts": ["不工作/不可用", "关闭", "已恢复", "等待许可"],
+     "ans": "不工作/不可用",
+     "why": "U/S = unserviceable，表示设备或设施不可用。"},
+    {"q": "NOTAM 中的“CLSD”表示：",
+     "opts": ["关闭", "不工作", "开放", "危险"],
+     "ans": "关闭",
+     "why": "CLSD = closed，表示关闭。"},
+    {"q": "机场“hot spot（热点）”是指：",
+     "opts": ["机场内需要特别注意的冲突多发区域", "机场最繁忙的候机楼", "跑道最高温度区", "消防重点区域"],
+     "ans": "机场内需要特别注意的冲突多发区域",
+     "why": "Hot spot 是机场场面运行中冲突或跑道侵入风险较高的区域，应在机场图上标示。"},
+    {"q": "跑道等待位置标志通常由两条实线和两条虚线组成，其含义是：",
+     "opts": ["越过前须获得许可，不得进入跑道", "可以自由进入跑道", "起飞位置", "跑道入口标志"],
+     "ans": "越过前须获得许可，不得进入跑道",
+     "why": "跑道等待位置标志用于标示跑道外等待界限，除非获许可否则不得越过。"},
+    {"q": "跑道公布距离中，TORA 表示：",
+     "opts": ["起飞滑跑可用距离", "起飞可用距离（含净空道）", "加速停止可用距离", "着陆可用距离"],
+     "ans": "起飞滑跑可用距离",
+     "why": "TORA = Take-Off Run Available，起飞滑跑可用距离。"},
+    {"q": "跑道公布距离中，TODA 表示：",
+     "opts": ["起飞可用距离（可含净空道）", "起飞滑跑可用距离", "加速停止可用距离", "着陆可用距离"],
+     "ans": "起飞可用距离（可含净空道）",
+     "why": "TODA = Take-Off Distance Available，包括起飞滑跑距离和净空道。"},
+    {"q": "跑道公布距离中，LDA 表示：",
+     "opts": ["着陆可用距离", "起飞滑跑可用距离", "加速停止可用距离", "跑道长度"],
+     "ans": "着陆可用距离",
+     "why": "LDA = Landing Distance Available，着陆可用距离。"},
+]
+
+ATC_SA = [
+    {"q": "图中为某 VOR/DME 台的标注：114.3 CHY，下方标有 DME。请解释“114.3”“CHY”和“DME”分别表示什么。",
+     "svg": """<svg viewBox="0 0 620 190" width="100%" role="img" aria-label="VOR DME 台标注">
+<rect x="1" y="1" width="618" height="188" fill="#f7fbff" stroke="#c9dcec"/>
+<line x1="40" y1="120" x2="580" y2="120" stroke="#9aabb8" stroke-dasharray="6 6"/>
+<circle cx="180" cy="95" r="34" fill="none" stroke="#00447b" stroke-width="3"/>
+<circle cx="180" cy="95" r="6" fill="#00447b"/>
+<path d="M150 120 L180 61 L210 120" fill="none" stroke="#0b9ed6" stroke-width="3"/>
+<text x="235" y="82" font-family="sans-serif" font-size="26" font-weight="700" fill="#00447b">114.3 CHY</text>
+<text x="235" y="118" font-family="sans-serif" font-size="18" fill="#1d1d1f">DME</text>
+<text x="235" y="148" font-family="sans-serif" font-size="15" fill="#6e6e73">台站标注</text>
+</svg>""",
+     "kw": [["114.3", "频率", "FREQUENCY"], ["CHY", "识别", "代码", "呼号", "信标"], ["DME", "测距", "距离"]],
+     "why": "114.3 是 VOR 的工作频率（MHz）；CHY 是该台的识别码；DME 是测距仪，提供斜距。"},
+    {"q": "图中高度层标注为 FL180，气压基准标注为 QNH 1013（STD）。请解释 FL180 的含义，以及此时应使用什么气压基准。",
+     "svg": """<svg viewBox="0 0 620 190" width="100%" role="img" aria-label="FL180 与 STD">
+<rect x="1" y="1" width="618" height="188" fill="#f7fbff" stroke="#c9dcec"/>
+<rect x="50" y="88" width="520" height="36" fill="#dff1fb" stroke="#0b9ed6" stroke-width="2"/>
+<line x1="50" y1="124" x2="570" y2="124" stroke="#00447b" stroke-width="2"/>
+<text x="270" y="113" text-anchor="middle" font-family="sans-serif" font-size="24" font-weight="700" fill="#00447b">FL180</text>
+<text x="50" y="58" font-family="sans-serif" font-size="18" fill="#1d1d1f">QNH 1013 / STD</text>
+</svg>""",
+     "kw": [["FL180", "高度层", "飞行高度层"], ["标准气压", "1013", "STD", "QNE"]],
+     "why": "FL180 是以标准气压为基准的飞行高度层，即约 18,000 英尺；此时使用标准气压基准（QNH 1013/STD）。"},
+    {"q": "图中进近图标注“MDA 620 (200)”。请解释 MDA 和括号内的 200 分别表示什么。",
+     "svg": """<svg viewBox="0 0 620 190" width="100%" role="img" aria-label="MDA 620 (200)">
+<rect x="1" y="1" width="618" height="188" fill="#f7fbff" stroke="#c9dcec"/>
+<line x1="60" y1="60" x2="560" y2="60" stroke="#9aabb8" stroke-dasharray="5 5"/>
+<line x1="60" y1="132" x2="560" y2="132" stroke="#00447b" stroke-width="2"/>
+<path d="M80 132 L250 75 L360 75 L540 132" fill="none" stroke="#0b9ed6" stroke-width="3"/>
+<text x="390" y="58" font-family="sans-serif" font-size="22" font-weight="700" fill="#00447b">MDA 620 (200)</text>
+<text x="60" y="165" font-family="sans-serif" font-size="15" fill="#6e6e73">进近图局部</text>
+</svg>""",
+     "kw": [["最低下降高度", "MDA"], ["200", "TDZ", "接地区", "入口", "高"]],
+     "why": "MDA 为最低下降高度 620 ft；括号内 200 是高于接地区/入口标高的高度。"},
+    {"q": "图中标出了 IAF、FAF 和 MAPt。请分别写出这三个缩写的中文含义。",
+     "svg": """<svg viewBox="0 0 620 190" width="100%" role="img" aria-label="IAF FAF MAPt">
+<rect x="1" y="1" width="618" height="188" fill="#f7fbff" stroke="#c9dcec"/>
+<line x1="50" y1="100" x2="570" y2="100" stroke="#9aabb8" stroke-dasharray="6 6"/>
+<circle cx="110" cy="100" r="11" fill="#0b9ed6"/><text x="80" y="72" font-family="sans-serif" font-size="18" font-weight="700" fill="#00447b">IAF</text>
+<circle cx="270" cy="100" r="11" fill="#0b9ed6"/><text x="250" y="72" font-family="sans-serif" font-size="18" font-weight="700" fill="#00447b">FAF</text>
+<circle cx="470" cy="100" r="11" fill="#0b9ed6"/><text x="448" y="72" font-family="sans-serif" font-size="18" font-weight="700" fill="#00447b">MAPt</text>
+<path d="M110 100 L270 100 L470 100" fill="none" stroke="#00447b" stroke-width="2"/>
+<text x="50" y="150" font-family="sans-serif" font-size="15" fill="#6e6e73">仪表进近航段示意</text>
+</svg>""",
+     "kw": [["初始进近定位点", "IAF"], ["最后进近定位点", "FAF"], ["复飞点", "MAPt"]],
+     "why": "IAF = 初始进近定位点；FAF = 最后进近定位点；MAPt = 复飞点。"},
+    {"q": "图中为标准等待航线，标注 1 MIN 和 MAX 230 KT。请解释出航时间 1 分钟和最大速度 230 节的含义。",
+     "svg": """<svg viewBox="0 0 620 190" width="100%" role="img" aria-label="等待航线 1 MIN MAX 230 KT">
+<rect x="1" y="1" width="618" height="188" fill="#f7fbff" stroke="#c9dcec"/>
+<path d="M130 80 C130 45 500 45 500 80 C500 115 130 115 130 80 Z" fill="none" stroke="#0b9ed6" stroke-width="3"/>
+<path d="M260 80 L480 80" fill="none" stroke="#9aabb8" stroke-width="2"/>
+<text x="300" y="135" font-family="sans-serif" font-size="22" font-weight="700" fill="#00447b">1 MIN</text>
+<text x="300" y="163" font-family="sans-serif" font-size="18" fill="#00447b">MAX 230 KT</text>
+<circle cx="130" cy="80" r="7" fill="#00447b"/>
+</svg>""",
+     "kw": [["出航", "1分钟", "1 MIN", "1MIN"], ["最大", "230", "速度"]],
+     "why": "出航边飞行 1 分钟，最大指示空速为 230 节（以航图/规章公布为准）。"},
+    {"q": "图中跑道数据表给出 TORA 3200 m、TODA 3500 m。请解释 TORA 和 TODA 的含义，并说明 TODA 为什么更长。",
+     "svg": """<svg viewBox="0 0 620 190" width="100%" role="img" aria-label="TORA TODA">
+<rect x="1" y="1" width="618" height="188" fill="#f7fbff" stroke="#c9dcec"/>
+<text x="40" y="50" font-family="sans-serif" font-size="19" font-weight="700" fill="#00447b">TAKE-OFF DISTANCES</text>
+<text x="40" y="94" font-family="monospace" font-size="22" fill="#1d1d1f">TORA 3200 m</text>
+<text x="40" y="128" font-family="monospace" font-size="22" fill="#1d1d1f">TODA 3500 m</text>
+<line x1="40" y1="145" x2="580" y2="145" stroke="#b9cbd8"/>
+<text x="40" y="170" font-family="sans-serif" font-size="14" fill="#6e6e73">跑道公布距离（示意）</text>
+</svg>""",
+     "kw": [["起飞滑跑", "TORA"], ["起飞距离", "起飞可用距离", "TODA"], ["净空", "越障", "CLEARWAY", "净空道"]],
+     "why": "TORA 为起飞滑跑可用距离；TODA 为起飞可用距离，包含净空道，因此通常大于或等于 TORA。"},
+    {"q": "图中 PAPI 显示两红两白（2 红 2 白）。请解释这组灯光表示什么。",
+     "svg": """<svg viewBox="0 0 620 190" width="100%" role="img" aria-label="PAPI 两红两白">
+<rect x="1" y="1" width="618" height="188" fill="#f7fbff" stroke="#c9dcec"/>
+<rect x="60" y="70" width="500" height="64" rx="8" fill="#263238"/>
+<circle cx="170" cy="102" r="18" fill="#e53935"/><circle cx="230" cy="102" r="18" fill="#e53935"/>
+<circle cx="300" cy="102" r="18" fill="#ffffff"/><circle cx="360" cy="102" r="18" fill="#ffffff"/>
+<text x="400" y="112" font-family="sans-serif" font-size="20" font-weight="700" fill="#00447b">2 RED / 2 WHITE</text>
+<text x="60" y="160" font-family="sans-serif" font-size="15" fill="#6e6e73">PAPI 灯光示意</text>
+</svg>""",
+     "kw": [["下滑道", "下滑", "GLIDE"], ["正确", "标准", "正常"]],
+     "why": "两红两白表示航空器处于正确（标准）的下滑道上。"},
+    {"q": "图中风羽符号表示什么？请写出风向和风速。",
+     "svg": """<svg viewBox="0 0 620 190" width="100%" role="img" aria-label="风羽符号">
+<rect x="1" y="1" width="618" height="188" fill="#f7fbff" stroke="#c9dcec"/>
+<line x1="380" y1="130" x2="380" y2="30" stroke="#00447b" stroke-width="4"/>
+<line x1="380" y1="30" x2="440" y2="18" stroke="#00447b" stroke-width="4"/>
+<line x1="380" y1="48" x2="440" y2="36" stroke="#00447b" stroke-width="4"/>
+<line x1="380" y1="66" x2="440" y2="54" stroke="#00447b" stroke-width="4"/>
+<line x1="380" y1="84" x2="430" y2="75" stroke="#00447b" stroke-width="4"/>
+<line x1="380" y1="102" x2="420" y2="96" stroke="#00447b" stroke-width="4"/>
+<text x="60" y="80" font-family="sans-serif" font-size="18" fill="#1d1d1f">风羽示意</text>
+</svg>""",
+     "kw": [["北风", "北", "360", "0度", "0°"], ["50", "50节", "50KT"]],
+     "why": "风杆指向来风方向；图中为北风（360°），带 5 根 10 节风羽，风速 50 节。"},
+    {"q": "图中标注 RVR 550 m。请解释 RVR 的含义，以及 550 表示什么。",
+     "svg": """<svg viewBox="0 0 620 190" width="100%" role="img" aria-label="RVR 550 m">
+<rect x="1" y="1" width="618" height="188" fill="#f7fbff" stroke="#c9dcec"/>
+<rect x="80" y="75" width="460" height="40" fill="#4a4a4a" stroke="#1d1d1f"/>
+<line x1="80" y1="95" x2="540" y2="95" stroke="#ffffff" stroke-width="2" stroke-dasharray="16 10"/>
+<text x="180" y="55" font-family="sans-serif" font-size="24" font-weight="700" fill="#00447b">RVR 550 m</text>
+<path d="M120 140 L500 140" fill="none" stroke="#0b9ed6" stroke-width="2"/>
+<text x="270" y="170" font-family="sans-serif" font-size="15" fill="#6e6e73">跑道示意</text>
+</svg>""",
+     "kw": [["跑道视程", "RVR"], ["550"], ["米", "M"]],
+     "why": "RVR 是沿跑道方向的跑道视程；550 表示跑道视程为 550 米。"},
+    {"q": "图中等待航线标注 MHA 2400 ft，扇区标注 MSA 3600 ft。请解释 MHA 与 MSA 的区别。",
+     "svg": """<svg viewBox="0 0 620 190" width="100%" role="img" aria-label="MHA MSA">
+<rect x="1" y="1" width="618" height="188" fill="#f7fbff" stroke="#c9dcec"/>
+<path d="M90 100 L310 20 L530 100 Z" fill="#e8f5fd" stroke="#0b9ed6" stroke-width="2"/>
+<path d="M90 100 C90 45 510 45 510 100 C510 150 90 150 90 100 Z" fill="none" stroke="#00447b" stroke-width="3"/>
+<text x="210" y="135" font-family="sans-serif" font-size="20" font-weight="700" fill="#00447b">MHA 2400 ft</text>
+<text x="60" y="50" font-family="sans-serif" font-size="20" font-weight="700" fill="#00447b">MSA 3600 ft</text>
+<line x1="310" y1="100" x2="310" y2="40" stroke="#9aabb8" stroke-dasharray="4 4"/>
+</svg>""",
+     "kw": [["最低等待高度", "MHA"], ["最低安全高度", "MSA"]],
+     "why": "MHA 是等待航线的最低等待高度；MSA 是区域/扇区内保证超障的最低安全高度，通常高于 MHA。"},
+]
+
+
 @app.route('/exam')
 @login_required
 def exam_page():
@@ -6483,7 +7002,7 @@ def exam_page():
     passed = db.execute('SELECT score,total FROM exam_passes WHERE user_id=?', (u['id'],)).fetchone()
     status = ('<p>当前状态：<b>已通过</b>（%d/%d 题）</p>' % (passed['score'], passed['total'])) if passed else '<p class="muted">还没有通过晋升考试。至少答对 8 / 11 题即可通过，通过后可申请副驾驶、机长等职位。</p>'
     qs = [{'q': q['q'], 'opts': q['opts'], 'a': q['a'], 'why': q['why']} for q in QUIZ]
-    html = ('<h2 class="pagetitle">晋升考试</h2><p class="pagesub">共 %d 题，答对 8 题即通过</p>'
+    html = ('<h2 class="pagetitle">晋升考试</h2><p class="pagesub">共 %d 题，答对 8 题即通过 ｜ <a href="/atc-exam">想成为管制？参加管制考试（100题，90分及格）</a></p>'
             '<div class="card">%s</div><div id="quizBox"></div>'
             '<script>var EXAM=' + _json.dumps(qs, ensure_ascii=False) + r""";
 var exPicked={}, exDone=false;
@@ -6540,6 +7059,217 @@ def exam_submit():
     return jsonify({'ok': True, 'passed': passed, 'score': score, 'total': total})
 
 
+# ---------------- 管制考试（100 题 · 90 分及格 · 通过晋升管制） ----------------
+ATC_PASS_SCORE = 90
+ATC_TOTAL = len(ATC_MC) + len(ATC_SA)
+
+
+def _atc_norm(s):
+    return re.sub(r'\s+', '', (s or '').upper())
+
+
+def _atc_sa_ok(answer, groups):
+    a = _atc_norm(answer)
+    if not a:
+        return False
+    for group in groups:
+        if not any(_atc_norm(k) in a for k in group):
+            return False
+    return True
+
+
+def _atc_mc_html(num, item):
+    parts = ['<div class="quizq atcq" id="atcq%d">' % num,
+             '<p><b>%d.</b> %s</p>' % (num, esc_html(item['q'])),
+             '<div class="quizopts">']
+    for j, opt in enumerate(item['opts']):
+        parts.append('<label class="quizopt"><input type="radio" name="q%d" value="%d"> %s</label>'
+                     % (num, j, esc_html(opt)))
+    parts.append('</div></div>')
+    return ''.join(parts)
+
+
+def _atc_sa_html(num, item):
+    return ('<div class="quizq atcq" id="atcq%d">'
+            '<p><b>%d.</b> %s</p>'
+            '<div class="atc-svg">%s</div>'
+            '<div class="atc-sa"><label>你的解释（简答，按关键词评分）'
+            '<textarea name="q%d" rows="3" maxlength="600" placeholder="请结合图中标注写出含义，例如符号/数字/字母分别代表什么"></textarea>'
+            '</label></div></div>') % (num, num, esc_html(item['q']), item['svg'], num)
+
+
+def _atc_wrong_html(wrong):
+    if not wrong:
+        return '<div class="card"><h3>错题回顾</h3><p class="muted">全部正确。</p></div>'
+    parts = ['<div class="card"><h3>错题回顾（%d 题）</h3>' % len(wrong)]
+    for kind, num, item, extra in wrong:
+        if kind == 'mc':
+            if isinstance(extra, int) and 0 <= extra < len(item['opts']):
+                yours = item['opts'][extra]
+            else:
+                yours = '未作答'
+            body = ('<p><b>你的答案：</b>%s</p>'
+                    '<p><b>正确答案：</b>%s</p>'
+                    '<p><b>解析：</b>%s</p>') % (esc_html(yours), esc_html(item['ans']), esc_html(item.get('why', '')))
+            head = '单选'
+        else:
+            yours = extra or '未作答'
+            body = ('<p><b>你的回答：</b>%s</p>'
+                    '<p><b>参考答案：</b>%s</p>') % (esc_html(yours), esc_html(item.get('why', '')))
+            head = '航图释义'
+        parts.append('<details class="faq"><summary><b>第 %d 题</b>（%s）</summary><div class="atc-wrongbody">%s</div></details>'
+                     % (num, head, body))
+    parts.append('</div>')
+    return ''.join(parts)
+
+
+@app.route('/atc-exam', methods=['GET', 'POST'])
+@login_required
+def atc_exam_page():
+    db = get_db()
+    u = current_user()
+
+    if request.method == 'POST':
+        mc_ok = 0
+        sa_ok = 0
+        wrong = []
+        unanswered = 0
+
+        for i, item in enumerate(ATC_MC):
+            num = i + 1
+            raw = request.form.get('q%d' % num)
+            chosen = None
+            if raw is not None:
+                try:
+                    chosen = int(raw)
+                except (TypeError, ValueError):
+                    chosen = None
+            correct_index = item['opts'].index(item['ans'])
+            if chosen == correct_index:
+                mc_ok += 1
+            else:
+                if chosen is None:
+                    unanswered += 1
+                wrong.append(('mc', num, item, chosen))
+
+        for j, item in enumerate(ATC_SA):
+            num = len(ATC_MC) + j + 1
+            ans = (request.form.get('q%d' % num) or '').strip()
+            if not ans:
+                unanswered += 1
+            if _atc_sa_ok(ans, item['kw']):
+                sa_ok += 1
+            else:
+                wrong.append(('sa', num, item, ans))
+
+        score = mc_ok + sa_ok
+        passed = score >= ATC_PASS_SCORE
+        db.execute('INSERT INTO atc_exam_results(user_id,score,total,passed,created_at) VALUES(?,?,?,?,?)',
+                   (u['id'], score, ATC_TOTAL, 1 if passed else 0, now_str()))
+        db.commit()
+
+        old_pos = u['position'] or '成员'
+        if passed:
+            db.execute("UPDATE users SET position='管制' WHERE id=?", (u['id'],))
+            db.commit()
+            if old_pos == '管制':
+                flash('已通过管制考试：%d / 100，职位保持管制。' % score, 'ok')
+            else:
+                flash('已通过管制考试：%d / 100，职位已由「%s」晋升为「管制」。' % (score, old_pos), 'ok')
+            notify(u['id'], '恭喜通过管制考试（%d / 100），职位已晋升为管制。' % score, '/atc-exam')
+            db.commit()
+        else:
+            flash('管制考试未通过：%d / 100，及格线 90 分。' % score, 'warn')
+
+        res = ['<h2 class="pagetitle">管制考试成绩</h2>',
+               '<div class="card atc-result">',
+               '<div class="atc-score">%d<span> / %d</span></div>' % (score, ATC_TOTAL),
+               '<p class="atc-verdict">%s</p>' % ('通过（90 分及以上）' if passed else '未通过（及格线 90 分）'),
+               '<p class="muted">单选 %d / %d ｜ 航图释义 %d / %d ｜ 未作答 %d 题</p>'
+               % (mc_ok, len(ATC_MC), sa_ok, len(ATC_SA), unanswered)]
+        if passed:
+            res.append('<p><b>职位：管制</b> · 成绩已记录</p>')
+        res.append('<p><a class="btn" href="/atc-exam">再考一次</a> '
+                   '<a class="btn ghost" href="/profile">个人中心</a></p></div>')
+        res.append(_atc_wrong_html(wrong))
+        res.append('<div class="card"><p class="muted">每次考试成绩都会记录；通过后职位自动调整为「管制」，角色和管理权限不受影响。</p></div>')
+        return render(''.join(res), '管制考试成绩')
+
+    # GET：显示最近成绩和 100 道题
+    hist = db.execute('SELECT score,total,passed,created_at FROM atc_exam_results WHERE user_id=? ORDER BY id DESC LIMIT 8',
+                      (u['id'],)).fetchall()
+    best_row = db.execute('SELECT MAX(score) AS m FROM atc_exam_results WHERE user_id=?', (u['id'],)).fetchone()
+    best = best_row['m'] if best_row and best_row['m'] is not None else None
+    passed_any = db.execute('SELECT 1 FROM atc_exam_results WHERE user_id=? AND passed=1 LIMIT 1',
+                            (u['id'],)).fetchone()
+    total_count = db.execute('SELECT COUNT(*) AS c FROM atc_exam_results WHERE user_id=?', (u['id'],)).fetchone()['c']
+    if passed_any:
+        status = '已通过管制考试（最好成绩 %d / 100）' % (best or 0)
+    elif best is not None:
+        status = '尚未通过（最好成绩 %d / 100，及格线 90 分）' % best
+    else:
+        status = '尚未参加考试'
+
+    rows = ''.join('<tr><td>%s</td><td>%d / %d</td><td>%s</td></tr>'
+                   % (esc_html(r['created_at'][:16]), r['score'], r['total'], '通过' if r['passed'] else '未通过')
+                   for r in hist)
+    hist_html = ''
+    if rows:
+        hist_html = ('<div class="card"><h3>最近成绩（共 %d 次）</h3><table class="tbl"><thead><tr><th>时间</th><th>成绩</th><th>结果</th></tr></thead>'
+                     '<tbody>%s</tbody></table></div>' % (total_count, rows))
+
+    parts = ['<h2 class="pagetitle">管制考试</h2>',
+             '<p class="pagesub">90 道单选 + 10 道航图释义简答 ｜ 满分 100 分 ｜ 90 分及以上及格 ｜ 通过后职位调整为「管制」</p>',
+             '<div class="card"><p class="muted">当前职位：<b>%s</b> ｜ 考试状态：%s ｜ <a href="/exam">普通晋升考试</a></p>'
+             % (esc_html(u['position'] or '成员'), esc_html(status))]
+    parts.append('<p class="muted">规则：共 100 题，满分 100 分；第 91–100 题为航图释义简答，需要写出图中标注的含义，按关键词自动评分（未答到全部关键词不得分）。90 分及以上通过，通过后职位自动调整为「管制」；可重复考试，成绩会记录。</p>')
+    parts.append('<p class="muted">注意：通过后职位统一变为「管制」；如你已是机长等职位并希望保留原职位，请先不要提交。</p>')
+    parts.append('<p class="muted">共 100 题 · 已作答 <b class="atcCount">0</b> / 100（未作答按错误计）</p></div>')
+    parts.append(hist_html)
+    parts.append('<form method="post" id="atcForm" autocomplete="off">')
+
+    idx = 0
+    for sec_title, sec_count in ATC_SECTIONS:
+        parts.append('<h3 class="atc-sec">%s</h3>' % esc_html(sec_title))
+        for _ in range(sec_count):
+            item = ATC_MC[idx]
+            parts.append(_atc_mc_html(idx + 1, item))
+            idx += 1
+    parts.append('<h3 class="atc-sec">七、航图释义（简答，10 题）</h3>')
+    parts.append('<div class="card"><p class="muted">以下 10 题请根据图中标注写出含义；按关键词评分，写出全部关键点才得分。</p></div>')
+    for j, item in enumerate(ATC_SA):
+        parts.append(_atc_sa_html(len(ATC_MC) + j + 1, item))
+
+    parts.append('<div class="card" style="text-align:center"><p class="muted">共 100 题 · 已作答 <b class="atcCount">0</b> / 100</p>'
+                 '<button class="btn" type="submit">交卷（100 题）</button></div></form>')
+    parts.append("""<script>
+(function(){
+  var f=document.getElementById('atcForm');
+  if(!f) return;
+  function cnt(){
+    var mc=f.querySelectorAll('input[type=radio]:checked').length;
+    var sa=0;
+    f.querySelectorAll('textarea').forEach(function(t){ if(t.value.trim()) sa++; });
+    return mc+sa;
+  }
+  function upd(){
+    var n=cnt();
+    document.querySelectorAll('.atcCount').forEach(function(e){ e.textContent=n; });
+  }
+  f.addEventListener('change', upd);
+  f.addEventListener('input', upd);
+  upd();
+  f.addEventListener('submit', function(e){
+    var n=cnt();
+    if(n<100){
+      if(!confirm('还有 '+(100-n)+' 题未作答，未作答按错误计。确定交卷吗？')) e.preventDefault();
+    }
+  });
+})();
+</script>""")
+    return render(''.join(parts), '管制考试')
+
+
 @app.route('/sitemap')
 def sitemap_page():
     groups = [
@@ -6550,7 +7280,7 @@ def sitemap_page():
                    ('/guide', '新手指南'), ('/org', '组织结构'), ('/history', '航司大事记'), ('/about', '关于')]),
         ('个人与积分', [('/flights', '飞行记录'), ('/checkin', '每日签到'), ('/daily', '每日任务'), ('/lucky', '每日抽奖'),
                     ('/points', '积分明细'), ('/ranking', '排行榜'), ('/badges', '成就徽章'), ('/activity', '我的动态'),
-                    ('/apply', '晋升申请'), ('/exam', '晋升考试'), ('/shop', '积分商城'), ('/certificate', '飞行证书'),
+                    ('/apply', '晋升申请'), ('/exam', '晋升考试'), ('/atc-exam', '管制考试'), ('/shop', '积分商城'), ('/certificate', '飞行证书'),
                     ('/favorites', '我的收藏'), ('/following', '我的关注'), ('/profile/export', '导出个人数据')]),
         ('飞行工具', [('/flightplan', '飞行计划'), ('/fuelcalc', '燃油计算'), ('/windcalc', '风分量'), ('/units', '单位换算'),
                    ('/worldclock', '世界时钟'), ('/boardingpass', '电子登机牌'), ('/weather', '基地天气'), ('/randomroute', '随机航线'),
@@ -7922,6 +8652,14 @@ FEATURE_HELP.append(('十、安全加固（脚本登录拦截 / DDoS 防护）',
 ]))
 
 
+FEATURE_HELP.append(('十一、管制考试（100 题 · 90 分及格）', [
+    ('管制考试', '「更多功能 → 个人与积分 → 管制考试」或访问 /atc-exam。共 100 题：90 道单选 + 10 道航图释义简答；满分 100 分，90 分及以上及格。'),
+    ('航图释义题', '第 91–100 题为看图简答，图中包含 VOR/DME、FL/QNH、MDA、IAF/FAF/MAPt、等待航线、TORA/TODA、PAPI、风羽、RVR、MHA/MSA 等标注，需要写出它们的含义；按关键词自动评分，全部关键点答到才得分。'),
+    ('成绩与重考', '每次成绩都会记录；页面显示最近成绩和最好成绩。可以重复考试，未作答按错误计。'),
+    ('晋升管制', '通过（90 分及以上）后，职位自动调整为「管制」，并收到站内通知；已通过后再次考试，职位保持管制。普通晋升申请中已不再提供「管制」选项，成为管制请参加本考试。'),
+]))
+
+
 @app.route('/features')
 def features_page():
     u = current_user()
@@ -7937,7 +8675,7 @@ def features_page():
                        % (esc_html(n), how) for n, how in items)
         cards.append('<div class="card"><h3>%s</h3>%s</div>' % (esc_html(cat), rows))
     html = ('<h2 class="pagetitle">功能帮助</h2>'
-            '<p class="pagesub">本站目前共有 <b>300</b> 项功能 · 下面是各项功能的使用方法</p>'
+            '<p class="pagesub">本站目前共有 <b>301</b> 项功能 · 下面是各项功能的使用方法</p>'
             '<div class="card"><p class="muted">用页面右上角的「三条扛」菜单或手机底部导航进入各功能。'
             '遇到问题可在「帮助中心」反馈。</p></div>'
             + ''.join(cards))
