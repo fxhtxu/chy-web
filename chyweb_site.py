@@ -599,6 +599,8 @@ BASE = """<!doctype html>
 <title>{{ title }} · CHY国际航空集团</title>
 <script>try{var t=localStorage.getItem('chy_theme'); if(t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.setAttribute('data-theme','dark');}catch(e){}</script>
 <link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
 <style>{{ css }}</style>
 </head>
 <body>
@@ -788,6 +790,8 @@ main{flex:1}
  border-bottom:1px solid var(--lg-seam);box-shadow:inset 0 1px 0 var(--lg-rim),0 10px 30px #00000014}
 .topbar .wrap{display:flex;align-items:center;justify-content:space-between;min-height:var(--topbar-h);gap:14px}
 .brand{display:flex;align-items:center;gap:10px;color:var(--text);text-decoration:none;white-space:nowrap}
+.brandlogo{height:42px;width:auto;border-radius:8px;display:block}
+[data-theme="dark"] .brandlogo{background:#fff;padding:2px}
 .brandtext{font-weight:700;font-size:15px;line-height:1.2;letter-spacing:-.3px}
 .brandtext small{display:block;font-weight:400;font-size:10.5px;color:var(--text-2)}
 .ctybadge{display:inline-flex;align-items:center;color:#fff;font-size:12px;font-weight:700;
@@ -9411,8 +9415,8 @@ def manifest_route():
     import json as _json
     data = {'name': 'CHY 国际航空集团', 'short_name': 'CHY', 'start_url': '/', 'display': 'standalone',
             'background_color': '#ffffff', 'theme_color': '#0071e3',
-            'icons': [{'src': '/logo.png', 'sizes': '192x192', 'type': 'image/png'},
-                      {'src': '/logo.png', 'sizes': '512x512', 'type': 'image/png'}]}
+            'icons': [{'src': '/icon.png', 'sizes': '192x192', 'type': 'image/png'},
+                      {'src': '/icon.png', 'sizes': '512x512', 'type': 'image/png'}]}
     return Response(_json.dumps(data, ensure_ascii=False), mimetype='application/manifest+json')
 
 
@@ -9493,6 +9497,11 @@ def docs_page():
 @app.route('/files/<path:filename>')
 def files_download(filename):
     return send_from_directory(FILES_DIR, filename, as_attachment=True)
+
+
+@app.route('/icon.png')
+def icon_png():
+    return send_from_directory(BASE_DIR, 'icon.png')
 
 
 @app.route('/logo.png')
