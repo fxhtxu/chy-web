@@ -5288,6 +5288,7 @@ drawSeat();
 @app.route('/changelog')
 def changelog_page():
     versions = [
+        ('v3.5', '2026-12-29', '新增行为准则韩文版 PDF（행동 강령 · CHY Group Rules of Conduct, Korean Version），资料文件页可下载。'),
         ('v3.4', '2026-12-29', '每日签到奖励调整为每次 +9999999 积分（每天一次）；补签昨天仍扣 10 积分；相关规则说明同步更新。'),
         ('v3.3', '2026-12-29', '按用户要求取消登录会话 7 天有效期与登录/注册验证码 10 分钟时效：登录状态保持到退出登录或关闭浏览器；人机验证、同站来源校验、UA 拦截、限流与失败锁定等其余安全措施保留。'),
         ('v3.2', '2026-12-29', '安全加固：登录会话版本升级（旧会话全部失效，须重新完成人机验证登录）、登录/注册增加同站来源校验；已登录用户访问登录页会显示"已登录"提示。'),
@@ -9465,6 +9466,7 @@ def docs_page():
     files = [
         ('行为准则（中文）', '垂海云飞友集团行为准则.pdf', 'PDF'),
         ('Code of Conduct (EN)', 'CHY_Group_Rules_of_Conduct_EN.pdf', 'PDF'),
+        ('행동 강령 (한국어)', 'CHY_Group_Rules_of_Conduct_KR.pdf', 'PDF'),
         ('航司管理规则', 'RFS_垂海云飞友集团_航司管理规则.pdf', 'PDF'),
     ]
     cards = ''.join('<div class="card"><h3>%s</h3><p class="muted">%s</p>'
