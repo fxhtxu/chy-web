@@ -7,7 +7,7 @@
 """
 from __future__ import annotations
 
-import os, random, sqlite3, string, time, hashlib, secrets, re
+import os, random, sqlite3, string, time, hashlib, secrets, re, threading
 from datetime import datetime, timedelta
 from html import escape as esc_html
 import math
@@ -21,8 +21,129 @@ FILES_DIR = os.path.join(BASE_DIR, 'files')
 UPLOAD_DIR = os.path.join(BASE_DIR, 'uploads')
 app = Flask(__name__)
 app.secret_key = os.environ.get('CHY_SECRET', 'chy-group-2026-secret-key')
+app.config['MAX_CONTENT_LENGTH'] = 8 * 1024 * 1024
 # 用 gunicorn 部署：gunicorn -w 2 -b 0.0.0.0:5001 chyweb_site:app
 # 生产可设置 CHY_SECRET / CHY_DB 环境变量
+
+
+# ---------------- 安全与限流（防脚本登录 / 防 DDoS） ----------------
+_RL_LOCK = threading.Lock()
+_RL_BUCKETS = {}
+_LOGIN_FAIL = {}
+
+
+def _client_ip():
+    try:
+        xff = request.headers.get('X-Forwarded-For', '')
+        ip = xff.split(',')[0].strip() if xff else request.remote_addr
+        return ip or 'unknown'
+    except Exception:
+        return 'unknown'
+
+
+def _rate_allow(key, limit, window):
+    now = time.time()
+    with _RL_LOCK:
+        lst = _RL_BUCKETS.get(key)
+        if lst is None:
+            lst = []
+            _RL_BUCKETS[key] = lst
+        cut = now - window
+        i = 0
+        while i < len(lst) and lst[i] < cut:
+            i += 1
+        if i:
+            del lst[:i]
+        if len(lst) >= limit:
+            return False
+        lst.append(now)
+        if len(_RL_BUCKETS) > 4000:
+            for k in [k for k, v in list(_RL_BUCKETS.items()) if not v][:1000]:
+                _RL_BUCKETS.pop(k, None)
+        return True
+
+
+def _login_blocked(ip):
+    now = time.time()
+    with _RL_LOCK:
+        st = _LOGIN_FAIL.get(ip)
+        if not st:
+            return 0
+        if st.get('until', 0) > now:
+            return int(st['until'] - now)
+        return 0
+
+
+def _login_fail(ip):
+    now = time.time()
+    with _RL_LOCK:
+        st = _LOGIN_FAIL.setdefault(ip, {'times': [], 'until': 0})
+        st['times'] = [t for t in st['times'] if now - t < 600]
+        st['times'].append(now)
+        if len(st['times']) >= 5:
+            st['until'] = now + 600
+            st['times'] = []
+
+
+def _login_ok(ip):
+    with _RL_LOCK:
+        _LOGIN_FAIL.pop(ip, None)
+
+
+def _blocked_response(msg):
+    body = ('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
+            '<title>访问受限 · CHY国际航空集团</title>'
+            '<meta name="viewport" content="width=device-width, initial-scale=1"></head>'
+            '<body style="font-family:-apple-system,PingFang SC,sans-serif;padding:40px;background:#f5f5f7;color:#1d1d1f">'
+            '<h2>访问受限</h2><p>%s</p><p style="color:#86868b">如为正常访问，请稍等片刻再试。</p>'
+            '<a href="/">回首页</a></body></html>' % msg)
+    return Response(body, status=429, mimetype='text/html; charset=utf-8',
+                    headers={'Retry-After': '60'})
+
+
+@app.before_request
+def _rate_guard():
+    try:
+        if len(request.full_path or '') > 2000:
+            return Response('URI Too Long', status=414, mimetype='text/plain')
+        ip = _client_ip()
+        if not _rate_allow('GLOBAL:min', 3000, 60):
+            return _blocked_response('全站访问量过大，请稍后再试')
+        if not _rate_allow('IP:' + ip + ':min', 180, 60):
+            return _blocked_response('访问过于频繁，请稍后再试')
+        if request.method == 'POST':
+            rules = (
+                ('/login', 12, 300), ('/register', 8, 600), ('/forgot', 8, 600),
+                ('/liveries', 20, 300), ('/forum', 30, 300), ('/events', 30, 300),
+                ('/posts', 40, 300), ('/comment', 60, 300), ('/messages', 40, 300),
+                ('/admin/import_members', 10, 300), ('/admin/bulk_points', 20, 300),
+            )
+            for pref, lim, win in rules:
+                if request.path.startswith(pref):
+                    if not _rate_allow('EP:' + ip + ':' + pref, lim, win):
+                        return _blocked_response('操作过于频繁，请稍后再试')
+                    break
+        if len(request.headers.get('User-Agent', '')) > 300:
+            return Response('Bad Request', status=400, mimetype='text/plain')
+    except Exception:
+        pass
+
+
+@app.after_request
+def _security_headers(resp):
+    try:
+        resp.headers.setdefault('X-Content-Type-Options', 'nosniff')
+        resp.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
+        resp.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+        resp.headers.setdefault('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+    except Exception:
+        pass
+    return resp
+
+
+@app.errorhandler(413)
+def payload_too_large(e):
+    return Response('文件过大（最大 8MB）', status=413, mimetype='text/plain; charset=utf-8')
 
 
 def get_db():
@@ -540,7 +661,7 @@ BASE = """<!doctype html>
   <div class="ctyfoot">本公司为 <b>CTY 垂天云集团</b> 旗下公司</div>
   <div class="hqfoot">垂天云总部官网：<a href="https://www.ccflysim.cn" target="_blank" rel="noopener">www.ccflysim.cn</a></div>
   <div class="muted">虚拟航司 · 免责声明：本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</div>
-  <div class="muted" style="margin-top:4px">访问量 {{ visit_count }} · <a href="#" onclick="chyCopyLink();return false">复制本页链接</a> · <a href="#" onclick="chyCycleAccent();return false">切换主题色</a> · <a href="#" onclick="chyShortcuts();return false">快捷键</a><br><a href="/features">功能帮助</a> · <a href="/privacy">免责声明与隐私说明</a> · <a href="/glossary">航空词典</a> · <a href="/stats">数据统计</a> · <a href="/partners">合作伙伴</a> · <a href="/branches">分公司</a> · <a href="/cooperation">合作咨询</a> · <a href="/sitemap">站点地图</a></div>
+  <div class="muted" style="margin-top:4px">访问量 {{ visit_count }} · <a href="#" onclick="chyCopyLink();return false">复制本页链接</a> · <a href="#" onclick="chyCycleAccent();return false">切换主题色</a> · <a href="#" onclick="chyShortcuts();return false">快捷键</a><br><a href="/features">功能帮助</a> · <a href="/official">官方平台（CAAC / eAIP）</a> · <a href="/privacy">免责声明与隐私说明</a> · <a href="/glossary">航空词典</a> · <a href="/stats">数据统计</a> · <a href="/partners">合作伙伴</a> · <a href="/branches">分公司</a> · <a href="/cooperation">合作咨询</a> · <a href="/sitemap">站点地图</a></div>
 </div></footer>
 <script>
 (function(){
@@ -1369,7 +1490,44 @@ def home():
 @app.route('/register', methods=['GET', 'POST'])
 def register():
     db = get_db()
+
+    def new_rchal():
+        a = random.randint(2, 9)
+        b = random.randint(1, 9)
+        session['reg_cap'] = str(a + b)
+        session['reg_chal'] = str(random.randint(10000, 99999))
+        return ('%d + %d' % (a, b), session['reg_chal'])
+
+    def reg_page(cap_q, chal, invite=''):
+        return ('<div class="auth-card"><h2>注册（加入成员）</h2>'
+                '<p class="muted">只支持 CHY 开头的呼号，每个呼号仅可注册一次；注册后默认「成员」，职位需考核通过后由管理员授予</p>'
+                '<form method="post" autocomplete="off">'
+                '<label>呼号（登录名）<input name="username" required placeholder="CHY123" maxlength="10"></label>'
+                '<label>邮箱（可选）<input type="email" name="email" placeholder="name@example.com"></label>'
+                '<label>密码<input type="password" name="password" required minlength="6"></label>'
+                '<label>邀请码（可选，填写后双方得积分）<input name="invite" maxlength="20" value="%s"></label>'
+                '<label>人机验证：%s = ?<input name="cap" required inputmode="numeric" placeholder="请输入答案"></label>'
+                '<input type="hidden" name="jsk" id="regJsk">'
+                '<button class="btn full" type="submit">注册</button></form>'
+                '<p class="muted" style="font-size:12px">为防止脚本批量注册，注册需要完成人机验证。</p>'
+                '<p class="muted center">已有账号？<a href="/login">去登录</a></p></div>'
+                '<script>document.getElementById("regJsk").value=String(Number("%s")*7+13);</script>'
+                % (esc_html(invite), cap_q, chal))
+
     if request.method == 'POST':
+        invite = request.form.get('invite', '').strip()
+        if 'Mozilla/' not in request.headers.get('User-Agent', ''):
+            flash('检测到自动化请求，请使用浏览器访问', 'warn')
+            return render(reg_page(*new_rchal(), invite=invite), '注册', 'narrow'), 403
+        cap = session.pop('reg_cap', None)
+        chal = session.pop('reg_chal', None)
+        try:
+            jsok = (chal is not None and request.form.get('jsk', '').strip() == str(int(chal) * 7 + 13))
+        except Exception:
+            jsok = False
+        if not cap or request.form.get('cap', '').strip() != cap or not jsok:
+            flash('人机验证未通过，请重新输入验证码', 'warn')
+            return render(reg_page(*new_rchal(), invite=invite), '注册', 'narrow')
         username = request.form.get('username', '').strip().upper()
         email = request.form.get('email', '').strip().lower()
         pw = request.form.get('password', '')
@@ -1395,7 +1553,7 @@ def register():
             new_id = cur.lastrowid
             code = new_invite_code(db)
             db.execute('UPDATE users SET invite_code=? WHERE id=?', (code, new_id))
-            invite = request.form.get('invite', '').strip().upper()
+            invite = invite.strip().upper()
             if invite:
                 inviter = db.execute('SELECT id,username FROM users WHERE invite_code=?', (invite,)).fetchone()
                 if inviter and inviter['id'] != new_id:
@@ -1406,24 +1564,55 @@ def register():
             db.commit()
             flash('注册成功，已加入成员名单', 'ok')
             return redirect(url_for('login'))
-    body = frag('''<div class="auth-card">
-<h2>注册（加入成员）</h2>
-<p class="muted">只支持 CHY 开头的呼号，每个呼号仅可注册一次；注册后默认「成员」，职位需考核通过后由管理员授予</p>
-<form method="post">
-<label>呼号（登录名）<input name="username" required placeholder="CHY123" maxlength="10"></label>
-<label>邮箱（可选）<input type="email" name="email" placeholder="name@example.com"></label>
-<label>密码<input type="password" name="password" required minlength="6"></label>
-<label>邀请码（可选，填写后双方得积分）<input name="invite" maxlength="20" value="{{ invite }}"></label>
-<button class="btn full" type="submit">注册</button>
-</form>
-<p class="muted center">已有账号？<a href="/login">去登录</a></p>
-</div>''', invite=request.args.get('invite', ''))
-    return render(body, '注册', 'narrow')
+        return render(reg_page(*new_rchal(), invite=invite), '注册', 'narrow')
+    return render(reg_page(*new_rchal(), invite=request.args.get('invite', '')), '注册', 'narrow')
 
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
+    ip = _client_ip()
+
+    def new_lchal():
+        a = random.randint(2, 9)
+        b = random.randint(1, 9)
+        session['login_cap'] = str(a + b)
+        session['login_chal'] = str(random.randint(10000, 99999))
+        return ('%d + %d' % (a, b), session['login_chal'])
+
+    def login_page(cap_q, chal):
+        return ('<div class="auth-card"><h2>登录</h2>'
+                '<p class="muted">欢迎回到 CHY国际航空集团</p>'
+                '<form method="post" autocomplete="off">'
+                '<label>呼号 / 邮箱<input name="username" required placeholder="CHY123"></label>'
+                '<label>密码<input type="password" name="password" required></label>'
+                '<label>人机验证：%s = ?<input name="cap" required inputmode="numeric" placeholder="请输入答案"></label>'
+                '<input type="hidden" name="jsk" id="loginJsk">'
+                '<button class="btn full" type="submit">登录</button></form>'
+                '<p class="muted" style="font-size:12px">为防止脚本暴力登录，登录需要完成人机验证；同一 IP 多次失败会临时限制登录。</p>'
+                '<p class="muted center">还没有账号？<a href="/register">立即注册</a> ｜ <a href="/forgot">忘记密码</a></p></div>'
+                '<script>document.getElementById("loginJsk").value=String(Number("%s")*7+13);</script>'
+                % (cap_q, chal))
+
+    blocked = _login_blocked(ip)
+    if blocked:
+        flash('登录尝试过于频繁，请约 %d 分钟后再试' % ((blocked + 59) // 60), 'warn')
+        return render(login_page(*new_lchal()), '登录', 'narrow'), 429
     if request.method == 'POST':
+        ua = request.headers.get('User-Agent', '')
+        if 'Mozilla/' not in ua:
+            _login_fail(ip)
+            flash('检测到自动化登录，请使用浏览器访问', 'warn')
+            return render(login_page(*new_lchal()), '登录', 'narrow'), 403
+        cap = session.pop('login_cap', None)
+        chal = session.pop('login_chal', None)
+        try:
+            jsok = (chal is not None and request.form.get('jsk', '').strip() == str(int(chal) * 7 + 13))
+        except Exception:
+            jsok = False
+        if not cap or request.form.get('cap', '').strip() != cap or not jsok:
+            _login_fail(ip)
+            flash('人机验证未通过，请重新输入验证码', 'warn')
+            return render(login_page(*new_lchal()), '登录', 'narrow'), 400
         name = request.form.get('username', '').strip()
         pw = request.form.get('password', '')
         db = get_db()
@@ -1432,20 +1621,17 @@ def login():
         if u and u['locked']:
             flash('该账号已被封禁，请联系管理员', 'warn')
         elif u and verify_password(pw, u['password_hash']):
+            _login_ok(ip)
             session['uid'] = u['id']
             db.execute('INSERT INTO login_logs(user_id,created_at) VALUES(?,?)', (u['id'], now_str()))
             db.commit()
             flash('欢迎回来，%s' % u['username'], 'ok')
             return redirect(request.args.get('next') or url_for('home'))
-        flash('用户名或密码错误', 'warn')
-    body = frag('''<div class="auth-card"><h2>登录</h2>
-<p class="muted">欢迎回到 CHY国际航空集团</p>
-<form method="post">
-<label>呼号 / 邮箱<input name="username" required placeholder="CHY123"></label>
-<label>密码<input type="password" name="password" required></label>
-<button class="btn full" type="submit">登录</button></form>
-<p class="muted center">还没有账号？<a href="/register">立即注册</a> ｜ <a href="/forgot">忘记密码</a></p></div>''')
-    return render(body, '登录', 'narrow')
+        else:
+            _login_fail(ip)
+            flash('用户名或密码错误', 'warn')
+        return render(login_page(*new_lchal()), '登录', 'narrow')
+    return render(login_page(*new_lchal()), '登录', 'narrow')
 
 
 @app.route('/logout')
@@ -2022,6 +2208,7 @@ function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return
     if(a.iata) h+='<span class="code">'+esc(a.iata)+'</span>';
     h+='<span class="spacer"></span>';
     if(has) h+='<a class="btn small" href="/charts?code='+encodeURIComponent(a.icao)+'">查看航图</a>';
+    h+='<a class="btn small ghost" href="https://www.caac.gov.cn/" target="_blank" rel="noopener">CAAC</a> <a class="btn small ghost" href="https://www.eaipchina.cn/" target="_blank" rel="noopener">eAIP</a>';
     h+='<button class="btn small ghost" id="apFav" type="button">☆ 收藏机场</button>';
     h+='<button class="btn small ghost" id="apClose" type="button">关闭</button></div>';
     h+='<div class="kvgrid" style="margin-top:12px">';
@@ -2916,6 +3103,7 @@ def tools_page():
             ('/stats', '数据统计', '全站数据概览'),
             ('/changelog', '更新日志', '版本更新记录'),
             ('/faq', '常见问题', '常见问答'),
+            ('/official', '官方平台（CAAC / eAIP）', '连接民航局、eAIP、AIS 官方平台'),
             ('/privacy', '免责声明与隐私说明', '数据与隐私说明'),
             ('/feed', '公告 RSS', 'RSS 订阅公告与更新'),
         ]),
@@ -5072,6 +5260,7 @@ drawSeat();
 @app.route('/changelog')
 def changelog_page():
     versions = [
+        ('v3.1', '2026-12-29', '官网连接 CAAC 与 eAIP 官方平台（/official 页面、页脚、更多功能与机场详情入口）；安全加固：登录/注册增加算术人机验证与隐藏脚本校验，拦截非浏览器脚本登录，同 IP 多次失败临时锁定；应用层 DDoS 防护（全站与单 IP 限流、敏感接口限流、请求体/URL 长度限制、安全响应头、429/413 页面）'),
         ('v3.0', '2026-12-29', '功能扩展到 300 项：新增 20 个飞行计算器、20 篇航空知识库、社区互动增强（帖子收藏、活动留言、回复点赞、@提及、涂装评分与详情、论坛标签统计、楼层号、引用回复、排序筛选）、个人中心增强（访客记录、愿望单、我的评论/讨论/任务、年度报告、隐私开关、个人主题色、等级说明、分享文本）、管理增强（成员搜索与编辑、批量积分、导入导出、日志与举报页、活动/任务/投票管理、全站 ZIP 打包）、界面增强（主题色、快捷键、复制链接、PWA、404/500 页、访问计数、滚动进度条、懒加载、深色跟随系统）'),
         ('v2.0', '2026-12-29', '功能扩展到 200 项：功能帮助（全部功能使用说明）、标准检查单、资源导航、航空安全案例、航空史上的今天、运行手册、帖子标签/置顶/草稿、成员留言板、站内投票、活动照片墙、评论点赞、成员点赞、关注动态、分公司筛选、私信删除、个人签名、邀请注册、积分转赠、每日一题、月度报告、飞行日历、个人名片、收藏航图/机场/机场笔记、日出日落、月相、批量 METAR、TAF 解码、跑道/磁差/马赫换算、随机挑战、飞行计划打印、应急程序、云型速查、管理员导出中心/定向通知/添加成员/全站动态、公告编辑、飞行记录编辑筛选、涂装搜索、积分筛选、人气榜'),
         ('v1.5', '2026-12-29', '合作伙伴支持 QQ 群号 / QQ 加群链接，可编辑已有合作伙伴'),
@@ -7688,6 +7877,19 @@ FEATURE_HELP.append(('八、新增工具与知识库（300 项）', [
 ]))
 
 
+FEATURE_HELP.append(('九、官方平台连接', [
+    ('官方平台页', '访问 /official 或页脚「官方平台（CAAC / eAIP）」，可一键打开 CAAC 中国民用航空局、eAIP China 中国电子航行资料汇编、AIS China 航行情报服务中心和 CAAC 办事大厅。'),
+    ('机场详情入口', '在「机场快速查询」中打开任一机场详情，可直接点击 CAAC 或 eAIP 按钮跳转官方平台。'),
+    ('说明', 'eAIP 与 CAAC 内容由官方平台实时发布，本站仅提供官方入口链接，不转载或缓存其受版权保护的航行资料。'),
+]))
+FEATURE_HELP.append(('十、安全加固（脚本登录拦截 / DDoS 防护）', [
+    ('禁止脚本登录', '登录与注册需要完成算术人机验证，且由页面脚本计算隐藏校验值；非浏览器 User-Agent 的登录/注册请求会被拒绝。同一 IP 10 分钟内失败 5 次将锁定登录 10 分钟。'),
+    ('请求限流', '全站每分钟请求上限、每 IP 每分钟 180 次上限；登录、注册、上传、发帖、评论等敏感接口单独限流，超限返回 429 并提示稍后再试。'),
+    ('基础防护', '限制请求体最大 8MB、URL 最大 2000 字符，响应带 X-Content-Type-Options、X-Frame-Options、Referrer-Policy 等安全头。'),
+    ('说明', '应用层防护可拦住绝大多数脚本与高频请求；遭遇大流量 DDoS 时仍建议在域名前加 Cloudflare 等 CDN/WAF 清洗。'),
+]))
+
+
 @app.route('/features')
 def features_page():
     u = current_user()
@@ -9202,6 +9404,29 @@ def server_error(e):
         return render(html, '出错了'), 500
     except Exception:
         return '500 error', 500
+
+
+OFFICIAL_LINKS = [
+    ('CAAC · 中国民用航空局', 'https://www.caac.gov.cn/', '民航局官网：政策法规、新闻公告、办事大厅等。'),
+    ('eAIP China · 中国电子航行资料汇编', 'https://www.eaipchina.cn/', '中国电子 AIP：航路、机场、航行通告等官方电子航行资料。'),
+    ('AIS China · 航行情报服务中心', 'https://www.aischina.com/', '民航局空管局航行情报服务中心：航图、航路信息与 eAIP 服务。'),
+    ('CAAC 办事大厅', 'https://www.caac.gov.cn/FWDT/', '民航局行政许可与公共服务事项入口。'),
+]
+
+
+@app.route('/official')
+def official_page():
+    cards = ''.join('<div class="card"><h3><a href="%s" target="_blank" rel="noopener">%s ↗</a></h3><p class="muted">%s</p></div>'
+                    % (url, esc_html(title), esc_html(desc)) for title, url, desc in OFFICIAL_LINKS)
+    html = ('<h2 class="pagetitle">官方平台</h2><p class="pagesub">CHY 官网连接的民航官方平台与电子航行资料入口</p>'
+            '<div class="card"><p>以下为外部官方站点，点击在新窗口打开：</p>'
+            '<div class="muted">CAAC 中国民用航空局 · eAIP China 中国电子航行资料汇编 · AIS China 航行情报服务中心</div></div>'
+            '<div class="grid3">' + cards + '</div>'
+            '<div class="card"><h3>说明</h3><ul class="steps">'
+            '<li>本站通过「官方平台」页面、页脚链接和机场详情入口连接 CAAC 与 eAIP。</li>'
+            '<li>CAAC 与 eAIP 的内容由官方平台提供并实时更新；本站仅提供入口链接，不转载或缓存其受版权保护的航行资料。</li>'
+            '<li>实际飞行请以 CAAC / 空管发布的最新资料为准。</li></ul></div>')
+    return render(html, '官方平台')
 
 
 @app.route('/docs')
