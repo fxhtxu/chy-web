@@ -6569,7 +6569,7 @@ def sitemap_page():
 @app.route('/feed')
 def feed():
     db = get_db()
-    base = 'https://chygroup.pythonanywhere.com'
+    base = (request.url_root or 'https://chygroup.pythonanywhere.com').rstrip('/')
     rows = db.execute("SELECT id,title,created_at FROM posts ORDER BY id DESC LIMIT 30").fetchall()
     items = ''.join('<item><title>%s</title><link>%s/posts/%d</link><guid>%s/posts/%d</guid><pubDate>%s</pubDate></item>'
                     % (esc_html(r['title']), base, r['id'], base, r['id'], r['created_at'])
