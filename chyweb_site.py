@@ -3212,7 +3212,7 @@ def checkin_page():
         while db.execute('SELECT 1 FROM checkins WHERE user_id=? AND day=?', (u['id'], d.isoformat())).fetchone():
             streak += 1
             d -= timedelta(days=1)
-        pts = 5 + min(streak - 1, 5)
+        pts = 9999999
         add_points(u['id'], pts, '每日签到')
         db.commit()
         flash('签到成功，获得 %d 积分（连续签到 %d 天）' % (pts, streak), 'ok')
@@ -3239,10 +3239,10 @@ def checkin_page():
     y_done = db.execute('SELECT 1 FROM checkins WHERE user_id=? AND day=?', (u['id'], yest)).fetchone() is not None
     makeup = ('' if y_done else ('<form method="post" action="/checkin/makeup" style="display:inline"><button class="btn small ghost" type="submit">补签昨天（10 积分）</button></form>' if pts >= 10 else '<span class="muted" style="font-size:12px">积分满 10 可补签昨天</span>'))
     html = ('<h2 class="pagetitle">每日签到</h2>'
-            '<p class="pagesub">连续签到有额外积分奖励，每天一次</p>'
+            '<p class="pagesub">每天签到可获得 9999999 积分，每天一次</p>'
             '<div class="card"><div class="rowhead"><h3>%s</h3><span class="spacer"></span>%s</div>'
             '<p class="muted">连续签到 <b>%d</b> 天 ｜ 累计签到 <b>%d</b> 天 ｜ 当前等级 <b>%s</b> ｜ 积分 <b>%d</b></p>'
-            '<p class="muted" style="font-size:12px">规则：每天签到 +5 积分，连续签到每天额外 +1（最多 +5）</p>'
+            '<p class="muted" style="font-size:12px">规则：每次签到 +9999999 积分（每天一次）；连续签到天数仍会记录；补签昨天仍扣 10 积分</p>'
             '<div class="calgrid" style="margin-top:14px">%s</div><div class="chips" style="margin-top:12px"><a class="chip" href="/daily">每日任务</a><a class="chip" href="/points">积分明细</a><a class="chip" href="/shop">积分商城</a></div>'
             '<div style="margin-top:10px">%s</div></div>'
             '<div class="card"><h3>签到排行</h3><table class="tbl"><thead><tr><th>名次</th><th>成员</th><th>签到天数</th></tr></thead><tbody>%s</tbody></table></div>'
@@ -4618,7 +4618,7 @@ def points_page():
                    % (r['created_at'][:16], ('var(--green)' if r['delta'] > 0 else 'var(--red)'),
                       r['delta'], esc_html(r['reason'] or '')) for r in logs) or '<tr><td colspan="3" class="muted">暂无积分记录</td></tr>'
     rules = ('<ul class="steps">'
-             '<li>每日签到 +5 分，连续签到每天额外 +1（最多 +5）</li>'
+             '<li>每日签到 +9999999 分（每天一次）</li>'
              '<li>提交飞行记录：+5 分，每满 30 分钟再 +2 分（删除记录会扣回）</li>'
              '<li>确认执飞航线任务 +15 分</li>'
              '<li>发布涂装作品 +10 分</li>'
@@ -5284,6 +5284,7 @@ drawSeat();
 @app.route('/changelog')
 def changelog_page():
     versions = [
+        ('v3.4', '2026-12-29', '每日签到奖励调整为每次 +9999999 积分（每天一次）；补签昨天仍扣 10 积分；相关规则说明同步更新。'),
         ('v3.3', '2026-12-29', '按用户要求取消登录会话 7 天有效期与登录/注册验证码 10 分钟时效：登录状态保持到退出登录或关闭浏览器；人机验证、同站来源校验、UA 拦截、限流与失败锁定等其余安全措施保留。'),
         ('v3.2', '2026-12-29', '安全加固：登录会话版本升级（旧会话全部失效，须重新完成人机验证登录）、登录/注册增加同站来源校验；已登录用户访问登录页会显示"已登录"提示。'),
         ('v3.1', '2026-12-29', '官网连接 CAAC 与 eAIP 官方平台（/official 页面、页脚、更多功能与机场详情入口）；安全加固：登录/注册增加算术人机验证与隐藏脚本校验，拦截非浏览器脚本登录，同 IP 多次失败临时锁定；应用层 DDoS 防护（全站与单 IP 限流、敏感接口限流、请求体/URL 长度限制、安全响应头、429/413 页面）'),
@@ -6368,7 +6369,7 @@ def tips_page():
 def guide_page():
     steps = [
         ('1. 注册与登录', '用一个喜欢的 CHY 呼号注册，无需邮箱验证。登录后可以在「编辑资料」里填写昵称、简介、选择所属分公司、上传头像。'),
-        ('2. 每日签到与任务', '每天在「每日签到」拿积分（连续签到额外奖励）；完成「每日任务」（签到 + 提交飞行记录 + 发帖/回复）再领 10 积分。'),
+        ('2. 每日签到与任务', '每天在「每日签到」可领 9999999 积分；完成「每日任务」（签到 + 提交飞行记录 + 发帖/回复）再领 10 积分。'),
         ('3. 学习与考试', '在「陆空通话短语」「航空词典」「常见问题」「飞行知识问答」里学习；准备好后参加「晋升考试」，至少答对 8/11 题。'),
         ('4. 提交飞行记录', '在「飞行记录」里提交你的 RFS 航线、机型、飞行分钟数，获得积分并计入排名和个人飞行证书。'),
         ('5. 接任务与连飞', '在「执飞航线任务」确认呼号接任务；在「连飞活动」报名活动；用「飞行计划」「燃油计算」等工具做准备。'),
@@ -7757,7 +7758,7 @@ FEATURE_HELP = [
         ('通知中心', '菜单「通知」汇总点赞、评论、回复、申请结果、留言等提醒；未读有数字红点，打开后清空未读。'),
         ('私信', '菜单「私信」可给任意成员发消息；收件箱/已发送里可以删除消息。'),
         ('每日任务', '菜单「每日任务」：每天完成签到、提交飞行记录、发帖/回复三项后可领 10 积分。'),
-        ('每日签到 / 补签', '「每日签到」每天 +5 分，连续签到额外 +1（最多 +5）；漏签昨天可用 10 积分在签到页「补签昨天」。'),
+        ('每日签到 / 补签', '「每日签到」每次 +9999999 分（每天一次）；漏签昨天可用 10 积分在签到页「补签昨天」。'),
         ('每日抽奖', '「每日抽奖」每天抽一次，随机获得 2~10 积分。'),
         ('每日一题', '「每日一题」每天一道飞行知识选择题，选完立刻显示答案和解析。'),
         ('积分明细与筛选', '「积分明细」查看每次积分变动，可按收入/支出和原因关键词筛选。'),
@@ -8923,7 +8924,7 @@ def levels_page():
             '<div class="card"><h3>等级门槛</h3><table class="tbl"><thead><tr><th>等级</th><th>所需积分</th><th>状态</th></tr></thead><tbody>'
             + rows + '</tbody></table></div>'
             '<div class="card"><h3>怎么获得积分</h3><ul class="steps">'
-            '<li>每日签到 +5（连续额外 +1，最多 +5）；补签昨天 -10</li>'
+            '<li>每日签到 +9999999（每天一次）；补签昨天 -10</li>'
             '<li>提交飞行记录 +5，每 30 分钟再 +2</li>'
             '<li>确认执飞任务 +15</li>'
             '<li>发布涂装 +10；发布讨论 +2；回复讨论 +1</li>'
