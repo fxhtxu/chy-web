@@ -3097,7 +3097,7 @@ def tools_page():
             ('/shop', '积分商城', '用积分兑换头衔'),
             ('/apply', '晋升申请', '申请职位晋升'),
             ('/exam', '晋升考试', '答对 8/11 题可申请晋升'),
-            ('/atc-exam', '管制考试', '100题·90分及格·通过晋升管制'),
+            ('/atc-exam', '管制考试', '100题·90分及格·语音通话面试'),
             ('/certificate', '飞行证书', '可打印的飞行证书'),
             ('/card', '个人名片', '可打印的飞行员名片'),
             ('/monthly', '月度报告', '本月飞行总结'),
@@ -5306,6 +5306,7 @@ drawSeat();
 @app.route('/changelog')
 def changelog_page():
     versions = [
+        ('v3.7', '2026-12-30', '管制考试通过后不再自动晋升：通过（90 分及以上）后，页面和通知提示联系 3107655912 进行语音通话面试；面试通过后再由管理员将职位调整为「管制」。'),
         ('v3.6', '2026-12-29', '新增管制考试：100 题（90 道单选 + 10 道航图释义简答），满分 100 分，90 分及以上及格；通过后职位自动晋升为「管制」。题库覆盖空管规则与间隔、空域与 RVSM、航空气象、航图与仪表进近、通信与应急、导航/尾流/NOTAM/机场；航图题要求解释图中标注含义、按关键词评分。'),
         ('v3.5', '2026-12-29', '新增行为准则韩文版 PDF（행동 강령 · CHY Group Rules of Conduct, Korean Version），资料文件页可下载。'),
         ('v3.4', '2026-12-29', '每日签到奖励调整为每次 +9999999 积分（每天一次）；补签昨天仍扣 10 积分；相关规则说明同步更新。'),
@@ -7059,7 +7060,7 @@ def exam_submit():
     return jsonify({'ok': True, 'passed': passed, 'score': score, 'total': total})
 
 
-# ---------------- 管制考试（100 题 · 90 分及格 · 通过晋升管制） ----------------
+# ---------------- 管制考试（100 题 · 90 分及格 · 通过后语音通话面试） ----------------
 ATC_PASS_SCORE = 90
 ATC_TOTAL = len(ATC_MC) + len(ATC_SA)
 
@@ -7168,15 +7169,9 @@ def atc_exam_page():
                    (u['id'], score, ATC_TOTAL, 1 if passed else 0, now_str()))
         db.commit()
 
-        old_pos = u['position'] or '成员'
         if passed:
-            db.execute("UPDATE users SET position='管制' WHERE id=?", (u['id'],))
-            db.commit()
-            if old_pos == '管制':
-                flash('已通过管制考试：%d / 100，职位保持管制。' % score, 'ok')
-            else:
-                flash('已通过管制考试：%d / 100，职位已由「%s」晋升为「管制」。' % (score, old_pos), 'ok')
-            notify(u['id'], '恭喜通过管制考试（%d / 100），职位已晋升为管制。' % score, '/atc-exam')
+            flash('已通过管制考试：%d / 100。下一步请联系 3107655912 进行语音通话面试。' % score, 'ok')
+            notify(u['id'], '你已通过管制考试（%d / 100）。下一步请联系 3107655912 进行语音通话面试；面试通过后再调整职位。' % score, '/atc-exam')
             db.commit()
         else:
             flash('管制考试未通过：%d / 100，及格线 90 分。' % score, 'warn')
@@ -7187,12 +7182,15 @@ def atc_exam_page():
                '<p class="atc-verdict">%s</p>' % ('通过（90 分及以上）' if passed else '未通过（及格线 90 分）'),
                '<p class="muted">单选 %d / %d ｜ 航图释义 %d / %d ｜ 未作答 %d 题</p>'
                % (mc_ok, len(ATC_MC), sa_ok, len(ATC_SA), unanswered)]
-        if passed:
-            res.append('<p><b>职位：管制</b> · 成绩已记录</p>')
         res.append('<p><a class="btn" href="/atc-exam">再考一次</a> '
                    '<a class="btn ghost" href="/profile">个人中心</a></p></div>')
+        if passed:
+            res.append('<div class="card atc-interview"><h3>下一步：语音通话面试</h3>'
+                       '<p>你已通过管制考试，但不会直接晋升为管制。请<strong>联系 3107655912</strong> 进行语音通话面试。</p>'
+                       '<p><a class="btn" href="tel:3107655912">拨打 3107655912</a></p>'
+                       '<p class="muted">面试通过后，由管理员将你的职位调整为「管制」；目前职位保持不变。</p></div>')
         res.append(_atc_wrong_html(wrong))
-        res.append('<div class="card"><p class="muted">每次考试成绩都会记录；通过后职位自动调整为「管制」，角色和管理权限不受影响。</p></div>')
+        res.append('<div class="card"><p class="muted">每次考试成绩都会记录；通过后不会自动晋升，需联系 3107655912 进行语音通话面试，面试通过后再调整职位。</p></div>')
         return render(''.join(res), '管制考试成绩')
 
     # GET：显示最近成绩和 100 道题
@@ -7204,7 +7202,7 @@ def atc_exam_page():
                             (u['id'],)).fetchone()
     total_count = db.execute('SELECT COUNT(*) AS c FROM atc_exam_results WHERE user_id=?', (u['id'],)).fetchone()['c']
     if passed_any:
-        status = '已通过管制考试（最好成绩 %d / 100）' % (best or 0)
+        status = '已通过管制考试（最好成绩 %d / 100，下一步请联系 3107655912 语音通话面试）' % (best or 0)
     elif best is not None:
         status = '尚未通过（最好成绩 %d / 100，及格线 90 分）' % best
     else:
@@ -7219,11 +7217,13 @@ def atc_exam_page():
                      '<tbody>%s</tbody></table></div>' % (total_count, rows))
 
     parts = ['<h2 class="pagetitle">管制考试</h2>',
-             '<p class="pagesub">90 道单选 + 10 道航图释义简答 ｜ 满分 100 分 ｜ 90 分及以上及格 ｜ 通过后职位调整为「管制」</p>',
+             '<p class="pagesub">90 道单选 + 10 道航图释义简答 ｜ 满分 100 分 ｜ 90 分及以上及格 ｜ 通过后联系 3107655912 语音通话面试</p>',
              '<div class="card"><p class="muted">当前职位：<b>%s</b> ｜ 考试状态：%s ｜ <a href="/exam">普通晋升考试</a></p>'
              % (esc_html(u['position'] or '成员'), esc_html(status))]
-    parts.append('<p class="muted">规则：共 100 题，满分 100 分；第 91–100 题为航图释义简答，需要写出图中标注的含义，按关键词自动评分（未答到全部关键词不得分）。90 分及以上通过，通过后职位自动调整为「管制」；可重复考试，成绩会记录。</p>')
-    parts.append('<p class="muted">注意：通过后职位统一变为「管制」；如你已是机长等职位并希望保留原职位，请先不要提交。</p>')
+    parts.append('<p class="muted">规则：共 100 题，满分 100 分；第 91–100 题为航图释义简答，需要写出图中标注的含义，按关键词自动评分（未答到全部关键词不得分）。90 分及以上通过；通过后不会自动晋升，需要联系 3107655912 进行语音通话面试，面试通过后再调整职位。可重复考试，成绩会记录。</p>')
+    parts.append('<p class="muted">注意：通过后不会自动改变职位；请主动联系 3107655912 预约语音通话面试。</p>')
+    if passed_any:
+        parts.append('<p><a class="btn" href="tel:3107655912">拨打 3107655912 预约语音通话面试</a></p>')
     parts.append('<p class="muted">共 100 题 · 已作答 <b class="atcCount">0</b> / 100（未作答按错误计）</p></div>')
     parts.append(hist_html)
     parts.append('<form method="post" id="atcForm" autocomplete="off">')
@@ -8656,7 +8656,7 @@ FEATURE_HELP.append(('十一、管制考试（100 题 · 90 分及格）', [
     ('管制考试', '「更多功能 → 个人与积分 → 管制考试」或访问 /atc-exam。共 100 题：90 道单选 + 10 道航图释义简答；满分 100 分，90 分及以上及格。'),
     ('航图释义题', '第 91–100 题为看图简答，图中包含 VOR/DME、FL/QNH、MDA、IAF/FAF/MAPt、等待航线、TORA/TODA、PAPI、风羽、RVR、MHA/MSA 等标注，需要写出它们的含义；按关键词自动评分，全部关键点答到才得分。'),
     ('成绩与重考', '每次成绩都会记录；页面显示最近成绩和最好成绩。可以重复考试，未作答按错误计。'),
-    ('晋升管制', '通过（90 分及以上）后，职位自动调整为「管制」，并收到站内通知；已通过后再次考试，职位保持管制。普通晋升申请中已不再提供「管制」选项，成为管制请参加本考试。'),
+    ('语音面试与晋升', '通过（90 分及以上）后不会直接晋升；页面和站内通知会提示联系 3107655912 进行语音通话面试。面试通过后，由管理员将职位调整为「管制」。普通晋升申请中已不再提供「管制」选项，成为管制请先参加本考试。'),
 ]))
 
 
