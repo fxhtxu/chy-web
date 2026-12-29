@@ -22,7 +22,6 @@ UPLOAD_DIR = os.path.join(BASE_DIR, 'uploads')
 app = Flask(__name__)
 app.secret_key = os.environ.get('CHY_SECRET', 'chy-group-2026-secret-key')
 app.config['MAX_CONTENT_LENGTH'] = 8 * 1024 * 1024
-app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=7)
 SESSION_VERSION = 2
 # 用 gunicorn 部署：gunicorn -w 2 -b 0.0.0.0:5001 chyweb_site:app
 # 生产可设置 CHY_SECRET / CHY_DB 环境变量
@@ -1498,7 +1497,6 @@ def register():
         b = random.randint(1, 9)
         session['reg_cap'] = str(a + b)
         session['reg_chal'] = str(random.randint(10000, 99999))
-        session['reg_ts'] = time.time()
         return ('%d + %d' % (a, b), session['reg_chal'])
 
     def reg_page(cap_q, chal, invite=''):
@@ -1531,13 +1529,11 @@ def register():
             return render(reg_page(*new_rchal(), invite=invite), '注册', 'narrow'), 403
         cap = session.pop('reg_cap', None)
         chal = session.pop('reg_chal', None)
-        ts = session.pop('reg_ts', None)
         try:
             jsok = (chal is not None and request.form.get('jsk', '').strip() == str(int(chal) * 7 + 13))
         except Exception:
             jsok = False
-        fresh = (ts is not None and time.time() - float(ts) <= 600)
-        if not cap or request.form.get('cap', '').strip() != cap or not jsok or not fresh:
+        if not cap or request.form.get('cap', '').strip() != cap or not jsok:
             flash('人机验证未通过，请重新输入验证码', 'warn')
             return render(reg_page(*new_rchal(), invite=invite), '注册', 'narrow')
         username = request.form.get('username', '').strip().upper()
@@ -1589,7 +1585,6 @@ def login():
         b = random.randint(1, 9)
         session['login_cap'] = str(a + b)
         session['login_chal'] = str(random.randint(10000, 99999))
-        session['login_ts'] = time.time()
         return ('%d + %d' % (a, b), session['login_chal'])
 
     def login_page(cap_q, chal):
@@ -1633,13 +1628,11 @@ def login():
             return render(login_page(*new_lchal()), '登录', 'narrow'), 403
         cap = session.pop('login_cap', None)
         chal = session.pop('login_chal', None)
-        ts = session.pop('login_ts', None)
         try:
             jsok = (chal is not None and request.form.get('jsk', '').strip() == str(int(chal) * 7 + 13))
         except Exception:
             jsok = False
-        fresh = (ts is not None and time.time() - float(ts) <= 600)
-        if not cap or request.form.get('cap', '').strip() != cap or not jsok or not fresh:
+        if not cap or request.form.get('cap', '').strip() != cap or not jsok:
             _login_fail(ip)
             flash('人机验证未通过，请重新输入验证码', 'warn')
             return render(login_page(*new_lchal()), '登录', 'narrow'), 400
@@ -1653,7 +1646,6 @@ def login():
         elif u and verify_password(pw, u['password_hash']):
             _login_ok(ip)
             session['sv'] = SESSION_VERSION
-            session.permanent = True
             session['uid'] = u['id']
             db.execute('INSERT INTO login_logs(user_id,created_at) VALUES(?,?)', (u['id'], now_str()))
             db.commit()
@@ -5292,7 +5284,8 @@ drawSeat();
 @app.route('/changelog')
 def changelog_page():
     versions = [
-        ('v3.2', '2026-12-29', '安全加固：登录会话版本升级（旧会话全部失效，须重新完成人机验证登录）、登录会话 7 天过期、登录/注册增加同站来源校验与验证码 10 分钟时效；已登录用户访问登录页会显示"已登录"提示。'),
+        ('v3.3', '2026-12-29', '按用户要求取消登录会话 7 天有效期与登录/注册验证码 10 分钟时效：登录状态保持到退出登录或关闭浏览器；人机验证、同站来源校验、UA 拦截、限流与失败锁定等其余安全措施保留。'),
+        ('v3.2', '2026-12-29', '安全加固：登录会话版本升级（旧会话全部失效，须重新完成人机验证登录）、登录/注册增加同站来源校验；已登录用户访问登录页会显示"已登录"提示。'),
         ('v3.1', '2026-12-29', '官网连接 CAAC 与 eAIP 官方平台（/official 页面、页脚、更多功能与机场详情入口）；安全加固：登录/注册增加算术人机验证与隐藏脚本校验，拦截非浏览器脚本登录，同 IP 多次失败临时锁定；应用层 DDoS 防护（全站与单 IP 限流、敏感接口限流、请求体/URL 长度限制、安全响应头、429/413 页面）'),
         ('v3.0', '2026-12-29', '功能扩展到 300 项：新增 20 个飞行计算器、20 篇航空知识库、社区互动增强（帖子收藏、活动留言、回复点赞、@提及、涂装评分与详情、论坛标签统计、楼层号、引用回复、排序筛选）、个人中心增强（访客记录、愿望单、我的评论/讨论/任务、年度报告、隐私开关、个人主题色、等级说明、分享文本）、管理增强（成员搜索与编辑、批量积分、导入导出、日志与举报页、活动/任务/投票管理、全站 ZIP 打包）、界面增强（主题色、快捷键、复制链接、PWA、404/500 页、访问计数、滚动进度条、懒加载、深色跟随系统）'),
         ('v2.0', '2026-12-29', '功能扩展到 200 项：功能帮助（全部功能使用说明）、标准检查单、资源导航、航空安全案例、航空史上的今天、运行手册、帖子标签/置顶/草稿、成员留言板、站内投票、活动照片墙、评论点赞、成员点赞、关注动态、分公司筛选、私信删除、个人签名、邀请注册、积分转赠、每日一题、月度报告、飞行日历、个人名片、收藏航图/机场/机场笔记、日出日落、月相、批量 METAR、TAF 解码、跑道/磁差/马赫换算、随机挑战、飞行计划打印、应急程序、云型速查、管理员导出中心/定向通知/添加成员/全站动态、公告编辑、飞行记录编辑筛选、涂装搜索、积分筛选、人气榜'),
@@ -7916,7 +7909,7 @@ FEATURE_HELP.append(('九、官方平台连接', [
     ('说明', 'eAIP 与 CAAC 内容由官方平台实时发布，本站仅提供官方入口链接，不转载或缓存其受版权保护的航行资料。'),
 ]))
 FEATURE_HELP.append(('十、安全加固（脚本登录拦截 / DDoS 防护）', [
-    ('禁止脚本登录', '登录与注册需要完成算术人机验证，且由页面脚本计算隐藏校验值并校验来源（同站提交）；非浏览器 User-Agent 的登录/注册请求会被拒绝，验证码 10 分钟内有效。同一 IP 10 分钟内失败 5 次将锁定登录 10 分钟。旧登录会话已统一失效，需重新验证。'),
+    ('禁止脚本登录', '登录与注册需要完成算术人机验证，且由页面脚本计算隐藏校验值并校验来源（同站提交）；非浏览器 User-Agent 的登录/注册请求会被拒绝。同一 IP 10 分钟内失败 5 次将锁定登录 10 分钟。旧登录会话已统一失效，需重新验证。登录状态保持到退出登录或关闭浏览器。'),
     ('请求限流', '全站每分钟请求上限、每 IP 每分钟 180 次上限；登录、注册、上传、发帖、评论等敏感接口单独限流，超限返回 429 并提示稍后再试。'),
     ('基础防护', '限制请求体最大 8MB、URL 最大 2000 字符，响应带 X-Content-Type-Options、X-Frame-Options、Referrer-Policy 等安全头。'),
     ('说明', '应用层防护可拦住绝大多数脚本与高频请求；遭遇大流量 DDoS 时仍建议在域名前加 Cloudflare 等 CDN/WAF 清洗。'),
