@@ -7187,7 +7187,6 @@ def atc_exam_page():
         if passed:
             res.append('<div class="card atc-interview"><h3>下一步：语音通话面试</h3>'
                        '<p>你已通过管制考试，但不会直接晋升为管制。请<strong>联系 3107655912</strong> 进行语音通话面试。</p>'
-                       '<p><a class="btn" href="tel:3107655912">拨打 3107655912</a></p>'
                        '<p class="muted">面试通过后，由管理员将你的职位调整为「管制」；目前职位保持不变。</p></div>')
         res.append(_atc_wrong_html(wrong))
         res.append('<div class="card"><p class="muted">每次考试成绩都会记录；通过后不会自动晋升，需联系 3107655912 进行语音通话面试，面试通过后再调整职位。</p></div>')
@@ -7223,7 +7222,7 @@ def atc_exam_page():
     parts.append('<p class="muted">规则：共 100 题，满分 100 分；第 91–100 题为航图释义简答，需要写出图中标注的含义，按关键词自动评分（未答到全部关键词不得分）。90 分及以上通过；通过后不会自动晋升，需要联系 3107655912 进行语音通话面试，面试通过后再调整职位。可重复考试，成绩会记录。</p>')
     parts.append('<p class="muted">注意：通过后不会自动改变职位；请主动联系 3107655912 预约语音通话面试。</p>')
     if passed_any:
-        parts.append('<p><a class="btn" href="tel:3107655912">拨打 3107655912 预约语音通话面试</a></p>')
+        parts.append('<p><b>面试联系方式：3107655912</b></p>')
     parts.append('<p class="muted">共 100 题 · 已作答 <b class="atcCount">0</b> / 100（未作答按错误计）</p></div>')
     parts.append(hist_html)
     parts.append('<form method="post" id="atcForm" autocomplete="off">')
