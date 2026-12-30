@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""CHY国际航空集团 · 官网（单文件版）
+"""CHYFLY · 官网（单文件版）
 
 后端、模板、样式全部内嵌本文件。运行：python3 chyweb_site.py
 默认 http://127.0.0.1:5001 ；首次运行自动建库 chy.db，管理员 admin / admin123。
@@ -96,7 +96,7 @@ def _login_ok(ip):
 
 def _blocked_response(msg):
     body = ('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
-            '<title>访问受限 · CHY国际航空集团</title>'
+            '<title>访问受限 · CHYFLY</title>'
             '<meta name="viewport" content="width=device-width, initial-scale=1"></head>'
             '<body style="font-family:-apple-system,PingFang SC,sans-serif;padding:40px;background:#f5f5f7;color:#1d1d1f">'
             '<h2>访问受限</h2><p>%s</p><p style="color:#86868b">如为正常访问，请稍等片刻再试。</p>'
@@ -694,7 +694,7 @@ def init_db():
         if col not in pcols2:
             db.execute('ALTER TABLE partners ADD COLUMN %s TEXT' % col)
     if db.execute('SELECT COUNT(*) c FROM companies').fetchone()['c'] == 0:
-        db.execute("INSERT INTO companies(code,name,hub,description) VALUES('CHY','CHY国际航空集团','ZHHH','主基地武汉天河 / 副基地成都双流 / 厦门高崎 / 成都天府')")
+        db.execute("INSERT INTO companies(code,name,hub,description) VALUES('CHY','CHYFLY','ZHHH','主基地武汉天河 / 副基地成都双流 / 厦门高崎 / 成都天府')")
     if not db.execute("SELECT 1 FROM users WHERE username='CHY9921'").fetchone():
         db.execute(
             "INSERT INTO users(username,email,password_hash,role,position,company_id,callsign,created_at,is_admin)"
@@ -746,7 +746,7 @@ BASE = """<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ title }} · CHY国际航空集团</title>
+<title>{{ title }} · CHYFLY</title>
 <script>try{var t=localStorage.getItem('chy_theme'); if(t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.setAttribute('data-theme','dark');}catch(e){}</script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" href="/icon.png">
@@ -758,8 +758,8 @@ BASE = """<!doctype html>
 <header class="topbar">
   <div class="wrap">
     <a class="brand" href="/">
-      <img class="brandlogo" src="/logo.png" alt="CHY 国际航空集团">
-      <span class="brandtext">CHY国际航空集团<small>CHY International Airlines Group</small></span>
+      <img class="brandlogo" src="/logo.png?v=20261231" alt="CHYFLY">
+      <span class="brandtext">CHYFLY<small>CHYFLY Virtual Airline</small></span>
     </a>
     <a class="ctybadge" href="https://www.ccflysim.cn" target="_blank" rel="noopener" title="垂天云集团（CTY）旗下公司">
       CTY 旗下公司
@@ -813,7 +813,7 @@ BASE = """<!doctype html>
 {{ content|safe }}
 </main>
 <footer class="footer"><div class="wrap">
-  <div>CHY国际航空集团 · CHY International Airlines Group</div>
+  <div>CHYFLY · CHYFLY Virtual Airline</div>
   <div class="ctyfoot">本公司为 <b>CTY 垂天云集团</b> 旗下公司</div>
   <div class="hqfoot">垂天云总部官网：<a href="https://www.ccflysim.cn" target="_blank" rel="noopener">www.ccflysim.cn</a></div>
   <div class="muted">虚拟航司 · 免责声明：本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</div>
@@ -1771,8 +1771,8 @@ def home():
         parts.append('<p>🟢 当前在线（%d）：%s</p>' % (len(online_users), '、'.join('<a href="/member/%d">%s</a>' % (m['id'], esc_html(m['username'])) for m in online_users)))
     latest_html = '<div class="card" style="margin-top:16px"><h3>最新动态</h3>' + ''.join(parts) + '</div>'
     body = frag('''<section class="hero">
-<img class="hero-logo" src="/logo.png" alt="CHY国际航空集团">
-<h1>CHY国际航空集团</h1>
+<img class="hero-logo" src="/logo.png?v=20261231" alt="CHYFLY">
+<h1>CHYFLY</h1>
 <p class="ctyline">本公司为 <b>CTY 垂天云集团</b> 旗下公司</p>
 <p class="hero-sub">武汉天河主基地 · 成都双流副基地 · 厦门高崎 / 成都天府基地 · 空客/波音全系机队 · RFS 连飞</p>
 <div class="hero-actions"><a class="btn big" href="/register">加入我们</a> <a class="btn big ghost" href="/routes">热门航线</a></div>
@@ -2148,7 +2148,7 @@ def admin_mail_page():
         if not ej_public and existing:
             ej_public = existing['ej_public'] or ''
         sender_email = (request.form.get('sender_email') or '').strip().lower()[:80]
-        sender_name = (request.form.get('sender_name') or '').strip()[:60] or 'CHY国际航空集团'
+        sender_name = (request.form.get('sender_name') or '').strip()[:60] or 'CHYFLY'
         enabled = 1 if request.form.get('enabled') else 0
         bad = (provider == 'brevo' and sender_email and not _EMAIL_RE.match(sender_email))
         if bad:
@@ -2384,7 +2384,7 @@ def login():
                 if _mail_ready() else
                 '登录需要密码 + 人机验证；同一 IP 多次失败会临时限制登录。邮件验证码尚未配置，注册和忘记密码暂时使用验证信息。')
         return (('<div class="auth-card"><h2>登录</h2>'
-                '<p class="muted">欢迎回到 CHY国际航空集团</p>'
+                '<p class="muted">欢迎回到 CHYFLY</p>'
                 '<form method="post" autocomplete="off">'
                 '<label>呼号 / 邮箱<input name="username" required placeholder="CHY123"></label>'
                 '<label>密码<input type="password" name="password" required></label>'
@@ -3558,8 +3558,8 @@ def help_page():
 # ==========================================================================
 @app.route('/about')
 def about_page():
-    html = '''<h2 class="pagetitle">关于 CHY国际航空集团</h2>
-<div class="card"><h3>集团简介</h3><p>CHY国际航空集团（CHY International Airlines Group）是 <b>CTY 垂天云集团</b> 旗下公司，面向 RFS（Real Flight Simulator）的虚拟航司与连飞组织，主基地武汉天河机场（ZHHH），副基地成都双流机场（ZUUU），另有厦门高崎（ZSAM）、成都天府（ZUTF）基地。</p>
+    html = '''<h2 class="pagetitle">关于 CHYFLY</h2>
+<div class="card"><h3>集团简介</h3><p>CHYFLY 是 <b>CTY 垂天云集团</b> 旗下公司，面向 RFS（Real Flight Simulator）的虚拟航司与连飞组织，主基地武汉天河机场（ZHHH），副基地成都双流机场（ZUUU），另有厦门高崎（ZSAM）、成都天府（ZUTF）基地。</p>
 <p class="muted">本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</p><p class="muted">本站目前共有 <b>311</b> 项功能 · <a href="/features">查看功能帮助</a></p></div>
 <div class="two-col"><div class="card"><h3>联系我们</h3><ul class="kv">
 <li><span>QQ群</span><b>468838846</b></li><li><span>QQ群</span><b>721101069</b></li>
@@ -4576,7 +4576,7 @@ def badges_page():
            ('已获得' if b['earned'] else '进度 %d/%d' % (min(b['cur'], b['target']), b['target'])))
         for b in badges)
     earned = sum(1 for b in badges if b['earned'])
-    share_badges = '我的 CHY 徽章：' + '、'.join(b['name'] for b in badges if b['earned'])
+    share_badges = '我的 CHYFLY 徽章：' + '、'.join(b['name'] for b in badges if b['earned'])
     html = ('<h2 class="pagetitle">成就徽章</h2>'
             '<p class="pagesub">%s · %d 分 ｜ 已获得 %d/%d</p>'
             '<div class="card"><div class="badgegrid">%s</div></div>'
@@ -4642,7 +4642,7 @@ function calc(){
 }
 function planText(){
   if(!CUR) return '';
-  return 'CHY 飞行计划\n机型：'+CUR.ac+'\n航线：'+CUR.dep+' → '+CUR.arr+'\n距离：约 '+CUR.km.toFixed(0)+' km（'+CUR.nm.toFixed(0)+' NM）\n巡航高度：'+CUR.alt+' ft\n预计飞行时间：约 '+fmtMin(CUR.eteMin)+'\n建议燃油：约 '+(CUR.fuel/1000).toFixed(2)+' 吨\n航路：'+(CUR.route||'（未填写）');
+  return 'CHYFLY 飞行计划\n机型：'+CUR.ac+'\n航线：'+CUR.dep+' → '+CUR.arr+'\n距离：约 '+CUR.km.toFixed(0)+' km（'+CUR.nm.toFixed(0)+' NM）\n巡航高度：'+CUR.alt+' ft\n预计飞行时间：约 '+fmtMin(CUR.eteMin)+'\n建议燃油：约 '+(CUR.fuel/1000).toFixed(2)+' 吨\n航路：'+(CUR.route||'（未填写）');
 }
 _el('fpCalc').onclick=calc;
 _el('fpCopy').onclick=async function(){
@@ -4666,7 +4666,7 @@ function drawPlans(){
   box.querySelectorAll('[data-del]').forEach(function(b){ b.onclick=function(){ const l=loadPlans(); l.splice(Number(b.getAttribute('data-del')),1); savePlans(l); drawPlans(); }; });
   box.querySelectorAll('[data-copy]').forEach(function(b){ b.onclick=function(){
     const p=loadPlans()[Number(b.getAttribute('data-copy'))];
-    const t='CHY 飞行计划\n机型：'+p.ac+'\n航线：'+p.dep+' → '+p.arr+'\n距离：约 '+p.km.toFixed(0)+' km（'+p.nm.toFixed(0)+' NM）\n巡航高度：'+p.alt+' ft\n预计飞行时间：约 '+fmtMin(p.eteMin)+'\n建议燃油：约 '+(p.fuel/1000).toFixed(2)+' 吨\n航路：'+(p.route||'（未填写）');
+    const t='CHYFLY 飞行计划\n机型：'+p.ac+'\n航线：'+p.dep+' → '+p.arr+'\n距离：约 '+p.km.toFixed(0)+' km（'+p.nm.toFixed(0)+' NM）\n巡航高度：'+p.alt+' ft\n预计飞行时间：约 '+fmtMin(p.eteMin)+'\n建议燃油：约 '+(p.fuel/1000).toFixed(2)+' 吨\n航路：'+(p.route||'（未填写）');
     if(navigator.clipboard) navigator.clipboard.writeText(t); alert('已复制');
   }; });
 }
@@ -5288,7 +5288,7 @@ function _el(id){return document.getElementById(id);}
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function makeBP(){
   const f=_el('bpFlight').value.trim()||'CHY0000';
-  const nm=_el('bpName').value.trim()||'CHY 乘客';
+  const nm=_el('bpName').value.trim()||'CHYFLY 乘客';
   const dep=_el('bpDep').value, arr=_el('bpArr').value;
   const date=_el('bpDate').value||new Date().toISOString().slice(0,10);
   const seat=_el('bpSeat').value.trim()||'12A';
@@ -5296,7 +5296,7 @@ function makeBP(){
   const seq=_el('bpSeq').value.trim()||'001';
   const a=AIRPORTS.find(function(x){return x.icao===dep;}), b=AIRPORTS.find(function(x){return x.icao===arr;});
   _el('bpOut').innerHTML='<div class="bp">'+
-    '<div class="bphead"><span>CHY 国际航空集团</span><span>电子登机牌 · BOARDING PASS</span></div>'+
+    '<div class="bphead"><span>CHYFLY</span><span>电子登机牌 · BOARDING PASS</span></div>'+
     '<div class="bproutes"><div><div class="bpc">'+esc(dep)+'</div><div class="bpsub">'+esc(a?a.name:'')+'</div></div>'+
     '<div style="font-size:22px">✈</div>'+
     '<div style="text-align:right"><div class="bpc">'+esc(arr)+'</div><div class="bpsub">'+esc(b?b.name:'')+'</div></div></div>'+
@@ -6884,7 +6884,7 @@ def changelog_page():
         ('v1.3', '2026-12-28', '深色模式、站内私信、个人资料编辑、管理后台、反馈处理、多维排行榜、近 6 个月飞行图表、随机航线、下降顶点、密度高度、机型对比、活动倒计时、成员搜索筛选、涂装排序、每日飞行小知识'),
         ('v1.2', '2026-12-28', '每日签到、积分等级、成就徽章、飞行计划生成器、燃油计算器、风分量计算器、航空单位换算、世界时钟、连飞活动、讨论区、成员个人主页、电子登机牌、飞行日志导出 CSV、站内搜索、基地天气'),
         ('v1.1', '2026-12-28', '航图查看（76 个机场）、机场快速查询、终端服务、ATIS & PDC 清单、资料库、机型大全、CTY 旗下公司标识、菜单收起按钮'),
-        ('v1.0', '2026-12-27', 'CHY 官网主站上线：注册登录、成员管理、机队规模、航司基地、公告、游戏更新通知、涂装展览、热门航线、执飞航线任务、帮助中心、关于、飞行记录、时间排名、资料文件、个人中心'),
+        ('v1.0', '2026-12-27', 'CHYFLY 官网主站上线：注册登录、成员管理、机队规模、航司基地、公告、游戏更新通知、涂装展览、热门航线、执飞航线任务、帮助中心、关于、飞行记录、时间排名、资料文件、个人中心'),
     ]
     body = ''.join('<div class="card"><h3>%s <span class="muted" style="font-size:12px;font-weight:400">%s</span></h3><p>%s</p></div>'
                    % (esc_html(v), esc_html(d), esc_html(desc)) for v, d, desc in versions)
@@ -7155,11 +7155,11 @@ def certificate_page():
     nick = u['nickname'] or u['username']
     title = ('<div class="csmall" style="margin-top:4px">称号：%s</div>' % esc_html(u['title'])) if u['title'] else ''
     html = ('<h2 class="pagetitle">飞行证书</h2><p class="pagesub">可打印或截图保存</p>'
-            '<div class="cert"><div class="csmall">CHY 国际航空集团</div>'
+            '<div class="cert"><div class="csmall">CHYFLY</div>'
             '<h2>飞行证书</h2><div class="csmall">CERTIFICATE OF FLIGHT</div>'
             '<div class="cname">%s</div>%s'
             '<div class="cmeta">呼号：%s ｜ 职位：%s ｜ 等级：%s<br>累计飞行 %d 次 ｜ 飞行时间 %d 分钟<br>加入时间：%s</div>'
-            '<div class="cseal">本证书仅用于模拟飞行交流 · CHY 国际航空集团</div></div>'
+            '<div class="cseal">本证书仅用于模拟飞行交流 · CHYFLY</div></div>'
             '<div class="no-print" style="text-align:center;margin:12px 0 24px"><button class="btn" onclick="window.print()" type="button">打印 / 保存 PDF</button></div>'
             % (esc_html(nick), title, esc_html(u['callsign'] or u['username']), esc_html(u['position']), lvl,
                n_fl, t_min, (u['created_at'] or '')[:10]))
@@ -7422,7 +7422,7 @@ def partners_page():
                 '<label>QQ 加群链接<input name="qq_link" placeholder="https://qm.qq.com/...（可留空）"></label></div>'
                 '<label>简介<textarea name="description" rows="2"></textarea></label>'
                 '<button class="btn" type="submit">添加</button></form>')
-    html = ('<h2 class="pagetitle">合作伙伴</h2><p class="pagesub">与 CHY 国际航空集团携手同行的伙伴</p>'
+    html = ('<h2 class="pagetitle">合作伙伴</h2><p class="pagesub">与 CHYFLY携手同行的伙伴</p>'
             '<div class="card"><p class="muted">合作伙伴可以填写官网链接、QQ 群号和 QQ 加群链接；成员点击「复制群号」即可复制，或直接点「加入 QQ 群」。</p></div>'
             + form + '<div class="grid3">' + (''.join(cards) or '<p class="empty">暂无合作伙伴</p>') + '</div>'
             '<script>function chyCopyQQ(btn){var v=btn.getAttribute("data-qq");'
@@ -7528,7 +7528,7 @@ def branches_page():
                 '<div class="row2"><label>基地<input name="base" placeholder="如 成都双流机场"></label><label>负责人<input name="leader"></label></div>'
                 '<label>简介<textarea name="description" rows="2"></textarea></label>'
                 '<button class="btn" type="submit">添加</button></form>')
-    html = ('<h2 class="pagetitle">分公司</h2><p class="pagesub">CHY 国际航空集团各分公司与基地</p>'
+    html = ('<h2 class="pagetitle">分公司</h2><p class="pagesub">CHYFLY各分公司与基地</p>'
             + form + '<div class="grid3">' + (''.join(cards) or '<p class="empty">暂无分公司</p>') + '</div>'
             '<div class="card"><h3>如何加入分公司？</h3><p class="muted">登录后在「编辑资料」里选择所属分公司，管理员也可以在成员主页调整。</p>'
             '<a class="btn small" href="/profile/edit">去设置</a></div>')
@@ -7983,7 +7983,7 @@ def guide_page():
         ('7. 晋升与荣誉', '在「考核中心」参加 C 级基础理论 / B 级应急程序考核，并累计联飞小时，达标后自动晋升副驾驶 / 机长；其他职位可在「晋升申请」申请。商城可以用积分兑换头衔，个人中心可以生成飞行证书。'),
     ]
     cards = ''.join('<div class="card"><h3>%s</h3><p class="muted">%s</p></div>' % (esc_html(a), esc_html(b)) for a, b in steps)
-    html = ('<h2 class="pagetitle">新手指南</h2><p class="pagesub">加入 CHY 国际航空集团从这里开始</p>' + cards +
+    html = ('<h2 class="pagetitle">新手指南</h2><p class="pagesub">加入 CHYFLY从这里开始</p>' + cards +
             '<div class="card"><h3>快速入口</h3><div class="chips">'
             '<a class="chip" href="/register">注册</a><a class="chip" href="/checkin">每日签到</a><a class="chip" href="/phrases">陆空通话</a>'
             '<a class="chip" href="/exams">考核中心</a><a class="chip" href="/exam">晋升考试</a><a class="chip" href="/atc-exam">管制考试</a><a class="chip" href="/atc">管制席位</a><a class="chip" href="/flights">飞行记录</a><a class="chip" href="/tasks">执飞任务</a>'
@@ -8016,7 +8016,7 @@ def org_page():
         if items or name in ('董事长', '副董事长', '管理员'):
             cards += '<div class="card"><h3>%s（%d）</h3><div class="muted" style="line-height:2">%s</div></div>' % (
                 name, len(items), ' ｜ '.join(items) or '暂无')
-    html = ('<h2 class="pagetitle">组织结构</h2><p class="pagesub">CHY 国际航空集团人员构成</p>'
+    html = ('<h2 class="pagetitle">组织结构</h2><p class="pagesub">CHYFLY人员构成</p>'
             '<div class="card"><p class="muted">董事长与副董事长为集团管理层；管理员负责日常运营；机长、副驾驶、管制、导航员等职位通过积分与晋升申请获得。</p></div>'
             + cards + '<div style="margin:12px 0"><a class="btn small ghost" href="/members">查看全体成员 →</a></div>')
     return render(html, '组织结构')
@@ -8025,14 +8025,14 @@ def org_page():
 @app.route('/history')
 def history_page():
     events = [
-        ('2026 年初', 'CHY 国际航空集团成立，主基地位于武汉天河国际机场（ZHHH），副基地成都双流（ZUUU），并设厦门高崎（ZSAM）、成都天府（ZUTF）基地。'),
+        ('2026 年初', 'CHYFLY成立，主基地位于武汉天河国际机场（ZHHH），副基地成都双流（ZUUU），并设厦门高崎（ZSAM）、成都天府（ZUTF）基地。'),
         ('2026 年春', '机队扩展到 A320 全系、A330、A350-1000、B737-800、B777、B787-10、B787-9，覆盖国内热门航线与洛杉矶/纽约/旧金山/东京/悉尼等国际航线。'),
         ('2026 年夏', '开通官网与成员系统，上线飞行记录、积分等级、签到、涂装展览、公告与游戏更新通知。'),
         ('2026 年秋', '加入垂天云集团（CTY）旗下，官网上线航图查看、机场查询、终端服务、ATIS/PDC 清单等飞行员工具。'),
         ('2026 年冬', '网站功能扩展到 150 项，新增分公司、合作伙伴、每日任务、积分商城、飞行证书、知识问答、晋升考试等模块。'),
     ]
     cards = ''.join('<div class="card"><h3>%s</h3><p class="muted">%s</p></div>' % (esc_html(a), esc_html(b)) for a, b in events)
-    html = ('<h2 class="pagetitle">航司大事记</h2><p class="pagesub">CHY 国际航空集团的发展历程</p>'
+    html = ('<h2 class="pagetitle">航司大事记</h2><p class="pagesub">CHYFLY的发展历程</p>'
             + '<div class="grid2">' + cards + '</div>'
             '<div class="card"><p class="muted">本航司为虚拟航司，仅用于模拟飞行交流，与现实航司无关。</p></div>')
     return render(html, '大事记')
@@ -9739,7 +9739,7 @@ def dispatch_page():
     uname = u['nickname'] or u['username']
     parts = []
     parts.append('<h2 class="pagetitle">签派系统</h2>')
-    parts.append('<p class="pagesub">CHY 运行签派 · DISPATCH SYSTEM ｜ 输入航班与航路，生成带编号与电子核验码的签派放行单。</p>')
+    parts.append('<p class="pagesub">CHYFLY 运行签派 · DISPATCH SYSTEM ｜ 输入航班与航路，生成带编号与电子核验码的签派放行单。</p>')
     parts.append('<div class="dispatch-grid">')
     parts.append('<form class="card dispatch-form" method="post" action="/dispatch/generate" id="dispatchForm">')
     parts.append('<h3>航班与航路</h3>')
@@ -9764,8 +9764,8 @@ def dispatch_page():
                  '<p class="muted" id="sbStatus" style="font-size:12px">自动拉取最新 OFP 的起降机场、机型和航路；需要在 simbrief.com 已有飞行计划。</p>'
                  '<input type="hidden" name="source" id="source" value="内置估算"></div>')
     parts.append('<h3>航司抬头（只影响放行单）</h3>')
-    parts.append('<div class="row2"><label>中文名称<input name="profile_cn" id="profile_cn" maxlength="60" value="CHY国际航空集团"></label>'
-                 '<label>英文名称<input name="profile_en" id="profile_en" maxlength="80" value="CHY International Airlines Group"></label></div>')
+    parts.append('<div class="row2"><label>中文名称<input name="profile_cn" id="profile_cn" maxlength="60" value="CHYFLY"></label>'
+                 '<label>英文名称<input name="profile_en" id="profile_en" maxlength="80" value="CHYFLY"></label></div>')
     parts.append('<div class="row3"><label>IATA 二字码<input name="profile_iata" id="profile_iata" maxlength="4" value="CHY"></label>'
                  '<label>ICAO 三字码<input name="profile_icao" id="profile_icao" maxlength="4" value="CHY"></label>'
                  '<label>无线电呼号<input name="callsign" id="callsign" maxlength="20" value="CHY"></label></div>')
@@ -9949,8 +9949,8 @@ def dispatch_generate():
         if not re.fullmatch(r'\d{2}:\d{2}', sta):
             sta = _dispatch_add_minutes(std, eet) if std else ''
         profile = {
-            'cn': (form.get('profile_cn') or '').strip()[:60] or 'CHY国际航空集团',
-            'en': (form.get('profile_en') or '').strip()[:80] or 'CHY International Airlines Group',
+            'cn': (form.get('profile_cn') or '').strip()[:60] or 'CHYFLY',
+            'en': (form.get('profile_en') or '').strip()[:80] or 'CHYFLY',
             'iata': (form.get('profile_iata') or '').strip()[:4] or 'CHY',
             'icao': (form.get('profile_icao') or '').strip()[:4] or 'CHY',
             'callsign': (form.get('callsign') or '').strip()[:20] or 'CHY',
@@ -10032,8 +10032,8 @@ def _dispatch_sheet(row, public=False):
         return '<tr><td>%s</td><td>%s</td></tr>' % (esc_html(a), esc_html(b if b not in (None, '') else '—'))
     sig = row['captain_sig'] or ''
     sig_html = ('<img src="%s" alt="机长签名">' % esc_html(sig)) if sig.startswith('data:image/png;base64,') else '<small>未签名</small>'
-    profile_cn = profile.get('cn') or 'CHY国际航空集团'
-    profile_en = profile.get('en') or 'CHY International Airlines Group'
+    profile_cn = profile.get('cn') or 'CHYFLY'
+    profile_en = profile.get('en') or 'CHYFLY'
     callsign = profile.get('callsign') or 'CHY'
     dispatcher = profile.get('dispatcher') or 'CHY OPS'
     parts = ['<div class="dr-sheet">',
@@ -10084,7 +10084,7 @@ def _dispatch_sheet(row, public=False):
                  + '<div class="dr-qr"><img src="%s" alt="电子核验二维码"><br><small>扫码核对放行单</small></div></div></div>' % esc_html(qr))
     parts.append('</div>')
     parts.append('<div class="dr-foot">电子核验链接：<a href="%s">%s</a><br>'
-                 '本放行单由 CHY 虚拟航司签派系统生成，油量、重量、航时和机型性能为简化模型估算，仅用于模拟飞行与运行演练，不可用于真实飞行。'
+                 '本放行单由 CHYFLY 虚拟航司签派系统生成，油量、重量、航时和机型性能为简化模型估算，仅用于模拟飞行与运行演练，不可用于真实飞行。'
                  '放行单编号 %s ｜ 签派说明：%s</div></div>'
                  % (esc_html(share_url), esc_html(share_url), esc_html(row['release_no']), esc_html(dispatcher)))
     # buttons and nav
@@ -10145,7 +10145,7 @@ def _dispatch_txt(row):
         '机长: %s   签派员: %s' % (row['captain'] or '', (profile or {}).get('dispatcher') or 'CHY OPS'),
         '数据来源: %s' % (row['source'] or ''),
         '核验链接: %s/dispatch/share/%s' % ((request.url_root or '').rstrip('/'), row['token']),
-        '本放行单由 CHY 虚拟航司签派系统生成，仅供模拟飞行。',
+        '本放行单由 CHYFLY 虚拟航司签派系统生成，仅供模拟飞行。',
     ]
     return '\n'.join(lines)
 
@@ -10218,7 +10218,7 @@ def feed():
     items = ''.join('<item><title>%s</title><link>%s/posts/%d</link><guid>%s/posts/%d</guid><pubDate>%s</pubDate></item>'
                     % (esc_html(r['title']), base, r['id'], base, r['id'], r['created_at'])
                     for r in rows)
-    x = ('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>CHY 国际航空集团</title>'
+    x = ('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>CHYFLY</title>'
          '<link>%s</link><description>公告与游戏更新通知</description>%s</channel></rss>' % (base, items))
     return Response(x, mimetype='application/rss+xml')
 
@@ -10874,14 +10874,14 @@ def card_page():
     sig = ('<div class="csmall" style="margin-top:6px">%s</div>' % esc_html(u['signature'])) if u['signature'] else ''
     title = ('<div class="csmall">称号：%s</div>' % esc_html(u['title'])) if u['title'] else ''
     html = ('<h2 class="pagetitle">个人名片</h2><p class="pagesub">可打印或截图保存</p>'
-            '<div class="cert" style="max-width:520px"><div class="csmall">CHY 国际航空集团 · 飞行员名片</div>'
+            '<div class="cert" style="max-width:520px"><div class="csmall">CHYFLY · 飞行员名片</div>'
             '<div class="cname">%s</div>%s'
             '<div class="cmeta">呼号：%s ｜ 职位：%s<br>等级：%s ｜ 积分：%d<br>飞行 %d 次 ｜ %d 分钟</div>%s'
             '<div class="cseal">本名片仅用于模拟飞行交流</div></div>'
             '<div class="no-print" style="text-align:center;margin:12px 0 24px"><button class="btn" onclick="window.print()" type="button">打印名片</button></div>'
             % (esc_html(nick), title, esc_html(u['callsign'] or u['username']), esc_html(u['position']), lvl,
                int(u['points'] or 0), n_fl, t_min, sig))
-    share_card = 'CHY 飞行员名片 · %s ｜ 呼号 %s ｜ 职位 %s ｜ 等级 %s ｜ 积分 %d' % (nick, u['callsign'] or u['username'], u['position'], lvl, int(u['points'] or 0))
+    share_card = 'CHYFLY 飞行员名片 · %s ｜ 呼号 %s ｜ 职位 %s ｜ 等级 %s ｜ 积分 %d' % (nick, u['callsign'] or u['username'], u['position'], lvl, int(u['points'] or 0))
     html += ('<div class="no-print" style="text-align:center;margin:0 0 24px"><button class="btn small ghost" type="button" onclick="chyCopyText(this.getAttribute(\'data-copy\'))" data-copy="%s">复制名片文本</button></div>' % esc_html(share_card))
     return render(html, '个人名片')
 
@@ -11445,7 +11445,7 @@ FEATURE_HELP = [
         ('合作咨询', '「合作咨询」提交称呼、联系方式和合作内容；管理员在页面下方处理咨询记录。'),
         ('合作伙伴/分公司管理', '管理员在「合作伙伴」「分公司」页顶部可添加；每个卡片有「编辑」「删除」按钮。'),
         ('组织结构', '「组织结构」按董事长、副董事长、管理员、机长、副驾驶、管制、导航员、学员分组展示成员。'),
-        ('航司大事记', '「航司大事记」查看 CHY 国际航空集团的发展时间线。'),
+        ('航司大事记', '「航司大事记」查看 CHYFLY的发展时间线。'),
         ('关于', '「关于」查看航司简介、基地、机队和免责声明。'),
         ('新手指南', '「新手指南」给出 7 步上手指引和常用功能快捷入口。'),
     ]),
@@ -11763,7 +11763,7 @@ def today_page():
 @app.route('/manual')
 def manual_page():
     chapters = [
-        ('第一章 总则', 'CHY 国际航空集团是一个虚拟航司，所有成员在 RFS 等模拟飞行环境中活动。本手册是模拟飞行参考，不构成真实运行依据。'),
+        ('第一章 总则', 'CHYFLY是一个虚拟航司，所有成员在 RFS 等模拟飞行环境中活动。本手册是模拟飞行参考，不构成真实运行依据。'),
         ('第二章 成员与职位', '成员注册后为「成员」，可在「编辑资料」完善资料并选择分公司；通过积累积分、参加晋升考试和向管理员申请，可获得副驾驶、机长、管制、导航员、学员等职位。'),
         ('第三章 飞行记录与积分', '每次模拟飞行后在「飞行记录」提交航线、机型、分钟和日期，系统按规则加分；积分用于排行榜、晋升门槛、积分商城和证书等。'),
         ('第四章 晋升与考核', '申请副驾驶及以上职位前需通过「晋升考试」（至少答对 8/11 题），并满足对应积分门槛；管理员在后台审核。'),
@@ -11773,7 +11773,7 @@ def manual_page():
         ('第八章 免责声明', '本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益，仅用于模拟飞行交流。'),
     ]
     cards = ''.join('<div class="card"><h3>%s</h3><p>%s</p></div>' % (esc_html(t), esc_html(b)) for t, b in chapters)
-    html = '<h2 class="pagetitle">运行手册</h2><p class="pagesub">CHY 国际航空集团模拟运行手册（精简版）</p>' + cards
+    html = '<h2 class="pagetitle">运行手册</h2><p class="pagesub">CHYFLY模拟运行手册（精简版）</p>' + cards
     return render(html, '运行手册')
 
 
@@ -13140,7 +13140,7 @@ def admin_zip():
 @app.route('/manifest.webmanifest')
 def manifest_route():
     import json as _json
-    data = {'name': 'CHY 国际航空集团', 'short_name': 'CHY', 'start_url': '/', 'display': 'standalone',
+    data = {'name': 'CHYFLY', 'short_name': 'CHYFLY', 'start_url': '/', 'display': 'standalone',
             'background_color': '#ffffff', 'theme_color': '#0071e3',
             'icons': [{'src': '/icon.png', 'sizes': '192x192', 'type': 'image/png'},
                       {'src': '/icon.png', 'sizes': '512x512', 'type': 'image/png'}]}
@@ -13176,7 +13176,7 @@ OFFICIAL_LINKS = [
 def official_page():
     cards = ''.join('<div class="card"><h3><a href="%s" target="_blank" rel="noopener">%s ↗</a></h3><p class="muted">%s</p></div>'
                     % (url, esc_html(title), esc_html(desc)) for title, url, desc in OFFICIAL_LINKS)
-    html = ('<h2 class="pagetitle">官方平台</h2><p class="pagesub">CHY 官网连接的民航官方平台与电子航行资料入口</p>'
+    html = ('<h2 class="pagetitle">官方平台</h2><p class="pagesub">CHYFLY 官网连接的民航官方平台与电子航行资料入口</p>'
             '<div class="card"><p>以下为外部官方站点，点击在新窗口打开：</p>'
             '<div class="muted">CAAC 中国民用航空局 · eAIP China 中国电子航行资料汇编 · AIS China 航行情报服务中心</div></div>'
             '<div class="grid3">' + cards + '</div>'
@@ -13247,14 +13247,21 @@ def _seed_site_defaults():
         db = get_db()
         if not db.execute('SELECT 1 FROM branches LIMIT 1').fetchone():
             db.executemany('INSERT INTO branches(name,code,base,leader,description,created_at) VALUES(?,?,?,?,?,?)', [
-                ('武汉总部', 'ZHHH', '武汉天河机场', '待定', 'CHY 国际航空集团总部，主基地位于武汉天河国际机场。', now_str()),
+                ('武汉总部', 'ZHHH', '武汉天河机场', '待定', 'CHYFLY 总部，主基地位于武汉天河国际机场。', now_str()),
                 ('成都分公司', 'ZUUU', '成都双流 / 成都天府机场', '待定', '西南地区分公司，负责成都双流、成都天府基地的运行。', now_str()),
                 ('厦门分公司', 'ZSAM', '厦门高崎机场', '待定', '东南沿海分公司，基地位于厦门高崎国际机场。', now_str()),
             ])
         if not db.execute('SELECT 1 FROM partners LIMIT 1').fetchone():
             db.executemany('INSERT INTO partners(name,kind,description,link,created_at) VALUES(?,?,?,?,?)', [
-                ('垂天云集团（CTY）', '母公司', 'CHY 国际航空集团为垂天云集团旗下公司。', 'https://www.ccflysim.cn', now_str()),
+                ('垂天云集团（CTY）', '母公司', 'CHYFLY 为垂天云集团旗下公司。', 'https://www.ccflysim.cn', now_str()),
             ])
+        # 品牌统一迁移（旧数据里仍可能保留 CHY国际航空集团）
+        db.execute("UPDATE companies SET name='CHYFLY' WHERE code='CHY'")
+        db.execute("UPDATE branches SET description=REPLACE(description,'CHY国际航空集团','CHYFLY') WHERE description LIKE '%CHY国际航空集团%'")
+        db.execute("UPDATE branches SET description=REPLACE(description,'CHYFLY总部','CHYFLY 总部') WHERE description LIKE 'CHYFLY总部%'")
+        db.execute("UPDATE partners SET description=REPLACE(description,'CHY国际航空集团','CHYFLY') WHERE description LIKE '%CHY国际航空集团%'")
+        db.execute("UPDATE partners SET description=REPLACE(description,'CHYFLY为','CHYFLY 为') WHERE description LIKE 'CHYFLY为%'")
+        db.execute("UPDATE mail_settings SET sender_name='CHYFLY' WHERE sender_name='CHY国际航空集团'")
         db.commit()
     except Exception:
         pass
