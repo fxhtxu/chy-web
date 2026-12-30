@@ -130,6 +130,28 @@ def _rate_guard():
         pass
 
 
+@app.before_request
+def _require_verify_info():
+    """老账号或未设置验证信息的已登录用户，先强制设置验证信息。"""
+    try:
+        if session.get('sv') != SESSION_VERSION or not session.get('uid'):
+            return None
+        ep = request.endpoint or ''
+        if ep in ('static', 'login', 'register', 'forgot_password', 'logout', 'security_page',
+                  'quiz_submit', 'exam_submit', 'icon_png', 'logo_route', 'css_route'):
+            return None
+        path = request.path or ''
+        if path.startswith('/static/') or path.endswith(('.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.ico', '.css', '.js', '.json', '.map')):
+            return None
+        row = get_db().execute('SELECT verify_hash FROM users WHERE id=?', (session.get('uid'),)).fetchone()
+        if row is not None and not (row['verify_hash'] or ''):
+            flash('请先设置登录验证信息，设置后即可继续使用', 'warn')
+            return redirect(url_for('security_page', next=request.full_path or '/'))
+    except Exception:
+        pass
+    return None
+
+
 @app.after_request
 def _security_headers(resp):
     try:
@@ -169,6 +191,7 @@ CREATE TABLE IF NOT EXISTS users (
     username TEXT UNIQUE NOT NULL,        -- 登录名 = 呼号（CHY 开头）
     email TEXT UNIQUE NOT NULL,
     password_hash TEXT NOT NULL,
+    verify_hash TEXT,                      -- 登录验证信息（密保，哈希保存）
     role TEXT DEFAULT '成员',              -- 董事长 / 副董事长 / 管理员 / 成员
     position TEXT DEFAULT '机长',          -- 机长 / 副驾驶 / 学员 / 管制 / 导航员
     company_id INTEGER,
@@ -549,7 +572,8 @@ def init_db():
                       ('monthly_goal', 'INTEGER DEFAULT 0'), ('last_seen', 'TEXT'), ('title', 'TEXT'),
                       ('branch_id', 'INTEGER'), ('avatar', 'TEXT'), ('locked', 'INTEGER DEFAULT 0'),
                       ('signature', 'TEXT'), ('invite_code', 'TEXT'), ('invited_by', 'INTEGER'),
-                      ('wishlist', 'TEXT'), ('cover_color', 'TEXT'), ('privacy_flights', 'INTEGER DEFAULT 0')):
+                      ('wishlist', 'TEXT'), ('cover_color', 'TEXT'), ('privacy_flights', 'INTEGER DEFAULT 0'),
+                      ('verify_hash', 'TEXT')):
         if col not in cols:
             db.execute('ALTER TABLE users ADD COLUMN %s %s' % (col, decl))
     pcols = [r['name'] for r in db.execute('PRAGMA table_info(posts)').fetchall()]
@@ -1513,7 +1537,7 @@ def home():
 <div class="hero-actions"><a class="btn big" href="/register">加入我们</a> <a class="btn big ghost" href="/routes">热门航线</a></div>
 </section>
 <div class="disclaimer"><b>免责声明：</b>本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益，仅用于模拟飞行交流。</div>
-<div class="card" style="text-align:center;margin-top:14px">本站目前共有 <b>303</b> 项功能 · <a href="/features"><b>功能帮助与使用说明 →</b></a></div>
+<div class="card" style="text-align:center;margin-top:14px">本站目前共有 <b>304</b> 项功能 · <a href="/features"><b>功能帮助与使用说明 →</b></a></div>
 <section class="stats">
 <div class="card stat"><div class="num">{{ n_user }}</div><div class="lbl">成员</div></div>
 <div class="card stat"><div class="num">{{ n_task }}</div><div class="lbl">执飞任务</div></div>
@@ -1591,6 +1615,8 @@ def register():
                 '<label>呼号（登录名）<input name="username" required placeholder="CHY123" maxlength="10"></label>'
                 '<label>邮箱（可选）<input type="email" name="email" placeholder="name@example.com"></label>'
                 '<label>密码<input type="password" name="password" required minlength="6"></label>'
+                '<label>验证信息（必填，请牢记；登录和找回密码都要用）<input type="password" name="vcode" required minlength="4" maxlength="20" placeholder="4–20 位，不要包含空格"></label>'
+                '<label>确认验证信息<input type="password" name="vcode2" required minlength="4" maxlength="20"></label>'
                 '<label>邀请码（可选，填写后双方得积分）<input name="invite" maxlength="20" value="%s"></label>'
                 '<label>人机验证：%s = ?<input name="cap" required inputmode="numeric" placeholder="请输入答案"></label>'
                 '<input type="hidden" name="jsk" id="regJsk">'
@@ -1624,6 +1650,8 @@ def register():
         username = request.form.get('username', '').strip().upper()
         email = request.form.get('email', '').strip().lower()
         pw = request.form.get('password', '')
+        vcode = (request.form.get('vcode') or '').strip().lower()
+        vcode2 = (request.form.get('vcode2') or '').strip().lower()
         position = '成员'  # 职位不可自选，注册后由管理员在成员页指定
         if not username or not pw:
             flash('呼号和密码不能为空', 'warn')
@@ -1633,16 +1661,20 @@ def register():
             flash('呼号格式：CHY + 至少 2 位（如 CHY123）', 'warn')
         elif len(pw) < 6:
             flash('密码至少 6 位', 'warn')
+        elif not vcode or len(vcode) < 4 or len(vcode) > 20 or any(ch.isspace() for ch in vcode):
+            flash('请输入 4–20 位验证信息，且不要包含空格', 'warn')
+        elif vcode != vcode2:
+            flash('两次输入的验证信息不一致', 'warn')
         elif db.execute('SELECT 1 FROM users WHERE username=?', (username,)).fetchone():
             flash('该呼号已注册（每个呼号只能注册一次）', 'warn')
         elif email and db.execute('SELECT 1 FROM users WHERE email=?', (email,)).fetchone():
             flash('邮箱已被注册', 'warn')
         else:
             cur = db.execute(
-                'INSERT INTO users(username,email,password_hash,role,position,company_id,callsign,created_at,is_admin)'
-                ' VALUES(?,?,?,?,?,1,?,?,0)',
+                'INSERT INTO users(username,email,password_hash,verify_hash,role,position,company_id,callsign,created_at,is_admin)'
+                ' VALUES(?,?,?,?,?,?,1,?,?,0)',
                 (username, email or (username.lower() + '@chy.local'),
-                 hash_password(pw), '成员', position, username, now_str()))
+                 hash_password(pw), hash_password(vcode), '成员', position, username, now_str()))
             new_id = cur.lastrowid
             code = new_invite_code(db)
             db.execute('UPDATE users SET invite_code=? WHERE id=?', (code, new_id))
@@ -1655,7 +1687,7 @@ def register():
                     add_points(new_id, 10, '接受邀请注册')
                     notify(inviter['id'], '%s 通过你的邀请码注册了，你获得 20 积分' % username, '/invite')
             db.commit()
-            flash('注册成功，已加入成员名单', 'ok')
+            flash('注册成功，已加入成员名单。请记住你的验证信息，登录和找回密码都要用', 'ok')
             return redirect(url_for('login'))
         return render(reg_page(*new_rchal(), invite=invite), '注册', 'narrow')
     return render(reg_page(*new_rchal(), invite=request.args.get('invite', '')), '注册', 'narrow')
@@ -1678,10 +1710,11 @@ def login():
                 '<form method="post" autocomplete="off">'
                 '<label>呼号 / 邮箱<input name="username" required placeholder="CHY123"></label>'
                 '<label>密码<input type="password" name="password" required></label>'
+                '<label>验证信息<input type="password" name="vcode" autocomplete="off" placeholder="注册时设置的验证信息"></label>'
                 '<label>人机验证：%s = ?<input name="cap" required inputmode="numeric" placeholder="请输入答案"></label>'
                 '<input type="hidden" name="jsk" id="loginJsk">'
                 '<button class="btn full" type="submit">登录</button></form>'
-                '<p class="muted" style="font-size:12px">为防止脚本暴力登录，登录需要完成人机验证；同一 IP 多次失败会临时限制登录。</p>'
+                '<p class="muted" style="font-size:12px">登录需要密码 + 验证信息 + 人机验证；同一 IP 多次失败会临时限制登录。验证信息请牢记，用于登录和找回密码；未设置过的老账号可先留空，登录后会要求设置。</p>'
                 '<p class="muted center">还没有账号？<a href="/register">立即注册</a> ｜ <a href="/forgot">忘记密码</a></p></div>'
                 '<script>document.getElementById("loginJsk").value=String(Number("%s")*7+13);</script>'
                 % (cap_q, chal))
@@ -1729,13 +1762,23 @@ def login():
         if u and u['locked']:
             flash('该账号已被封禁，请联系管理员', 'warn')
         elif u and verify_password(pw, u['password_hash']):
+            vh = u['verify_hash'] or ''
+            vcode = (request.form.get('vcode') or '').strip().lower()
+            if vh and (not vcode or not verify_password(vcode, vh)):
+                _login_fail(ip)
+                flash('请输入验证信息' if not vcode else '验证信息不正确', 'warn')
+                return render(login_page(*new_lchal()), '登录', 'narrow')
             _login_ok(ip)
             session['sv'] = SESSION_VERSION
             session['uid'] = u['id']
             db.execute('INSERT INTO login_logs(user_id,created_at) VALUES(?,?)', (u['id'], now_str()))
             db.commit()
+            nxt = request.args.get('next') or ''
+            if not vh:
+                flash('首次登录，请先设置登录验证信息', 'warn')
+                return redirect(url_for('security_page', next=nxt))
             flash('欢迎回来，%s' % u['username'], 'ok')
-            return redirect(request.args.get('next') or url_for('home'))
+            return redirect(nxt or url_for('home'))
         else:
             _login_fail(ip)
             flash('用户名或密码错误', 'warn')
@@ -1748,6 +1791,48 @@ def logout():
     session.clear()
     flash('已退出登录', 'ok')
     return redirect(url_for('home'))
+
+
+@app.route('/security', methods=['GET', 'POST'])
+@login_required
+def security_page():
+    db = get_db()
+    u = current_user()
+    has = bool(u['verify_hash'])
+    nxt = (request.form.get('next') if request.method == 'POST' else request.args.get('next')) or ''
+    if request.method == 'POST':
+        curpw = request.form.get('current_password', '')
+        new = (request.form.get('new_vcode') or '').strip().lower()
+        new2 = (request.form.get('new_vcode2') or '').strip().lower()
+        if not verify_password(curpw, u['password_hash']):
+            flash('当前密码不正确', 'warn')
+        elif not new or len(new) < 4 or len(new) > 20 or any(ch.isspace() for ch in new):
+            flash('验证信息需为 4–20 个字符，不能包含空格', 'warn')
+        elif new != new2:
+            flash('两次输入的验证信息不一致', 'warn')
+        else:
+            db.execute('UPDATE users SET verify_hash=? WHERE id=?', (hash_password(new), u['id']))
+            db.commit()
+            flash('验证信息已保存，请牢记；登录和找回密码时都要填写', 'ok')
+            if nxt.startswith('/') and not nxt.startswith('//'):
+                return redirect(nxt)
+            return redirect(url_for('profile_page'))
+    cur = ''
+    if has:
+        cur = '<p class="muted">当前账号已设置验证信息。忘记验证信息请联系管理员重置。</p>'
+    else:
+        cur = '<p class="muted">当前账号还没有设置验证信息。请先设置，之后每次登录和找回密码都要填写。</p>'
+    body = ('<div class="auth-card"><h2>登录验证信息</h2>' + cur +
+            '<p class="muted">验证信息用于登录和找回密码，请设置 4–20 位、不含空格的密保内容并牢记。</p>'
+            '<form method="post">'
+            '<input type="hidden" name="next" value="%s">'
+            '<label>当前密码<input type="password" name="current_password" required></label>'
+            '<label>新验证信息<input type="password" name="new_vcode" required minlength="4" maxlength="20" placeholder="4–20 位，不含空格"></label>'
+            '<label>确认新验证信息<input type="password" name="new_vcode2" required minlength="4" maxlength="20"></label>'
+            '<button class="btn full" type="submit">保存验证信息</button></form>'
+            '<p class="muted center"><a href="/profile">个人中心</a> ｜ <a href="/logout">退出登录</a></p></div>'
+            % esc_html(nxt))
+    return render(body, '登录验证信息', 'narrow')
 
 
 # ==========================================================================
@@ -2804,7 +2889,7 @@ def help_page():
 def about_page():
     html = '''<h2 class="pagetitle">关于 CHY国际航空集团</h2>
 <div class="card"><h3>集团简介</h3><p>CHY国际航空集团（CHY International Airlines Group）是 <b>CTY 垂天云集团</b> 旗下公司，面向 RFS（Real Flight Simulator）的虚拟航司与连飞组织，主基地武汉天河机场（ZHHH），副基地成都双流机场（ZUUU），另有厦门高崎（ZSAM）、成都天府（ZUTF）基地。</p>
-<p class="muted">本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</p><p class="muted">本站目前共有 <b>303</b> 项功能 · <a href="/features">查看功能帮助</a></p></div>
+<p class="muted">本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</p><p class="muted">本站目前共有 <b>304</b> 项功能 · <a href="/features">查看功能帮助</a></p></div>
 <div class="two-col"><div class="card"><h3>联系我们</h3><ul class="kv">
 <li><span>QQ群</span><b>468838846</b></li><li><span>QQ群</span><b>721101069</b></li>
 <li><span>技术对接</span><b>CHY9921</b></li></ul></div>
@@ -3350,54 +3435,68 @@ def ranking_page():
 
 @app.route('/forgot', methods=['GET', 'POST'])
 def forgot_password():
-    """忘记密码：用「呼号 + 注册时留的邮箱后四位」验证身份，重置密码。
+    """忘记密码：用「呼号 + 登录验证信息」重置；不再使用邮箱后四位/默认 chyip。"""
+    def new_fchal():
+        a = random.randint(2, 9)
+        b = random.randint(1, 9)
+        session['forgot_cap'] = str(a + b)
+        session['forgot_chal'] = str(random.randint(10000, 99999))
+        return ('%d + %d' % (a, b), session['forgot_chal'])
 
-    注册时邮箱是可选项；没填邮箱的账号用暗号「chyip」验证（默认提示）。
-    为了安全，重置面板还要求填写一个新的密码（至少 6 位）。
-    """
-    db = get_db()
+    def fp_page(cap_q, chal):
+        tpl = '''<div class="auth-card">
+<h2>忘记密码</h2>
+<p class="muted">用「呼号 + 登录验证信息」验证身份后重置密码。验证信息是注册时设置的密保内容，不是邮箱。忘记验证信息请联系管理员重置。</p>
+<form method="post" autocomplete="off">
+<label>呼号<input name="username" required placeholder="CHY123"></label>
+<label>登录验证信息<input type="password" name="vcode" required placeholder="注册时设置的验证信息"></label>
+<label>新密码<input type="password" name="new_password" required minlength="6"></label>
+<label>确认新密码<input type="password" name="new_password2" required minlength="6"></label>
+<label>人机验证：%s = ?<input name="cap" required inputmode="numeric" placeholder="请输入答案"></label>
+<input type="hidden" name="jsk" id="forgotJsk">
+<button class="btn full" type="submit">重置密码</button>
+</form>
+<p class="muted center"><a href="/login">返回登录</a></p></div>
+<script>document.getElementById("forgotJsk").value=String(Number("%s")*7+13);</script>''' % (cap_q, chal)
+        return render(frag(tpl), '忘记密码', 'narrow')
+
     if request.method == 'POST':
+        cap = session.pop('forgot_cap', None)
+        chal = session.pop('forgot_chal', None)
+        try:
+            jsok = (chal is not None and request.form.get('jsk', '').strip() == str(int(chal) * 7 + 13))
+        except Exception:
+            jsok = False
+        if not cap or request.form.get('cap', '').strip() != cap or not jsok:
+            flash('人机验证未通过，请重新输入验证码', 'warn')
+            return fp_page(*new_fchal())
         username = request.form.get('username', '').strip().upper()
-        code = request.form.get('code', '').strip().lower()
+        vcode = (request.form.get('vcode') or '').strip().lower()
         newpw = request.form.get('new_password', '')
         newpw2 = request.form.get('new_password2', '')
-        u = db.execute('SELECT * FROM users WHERE username=?', (username,)).fetchone()
+        u = get_db().execute('SELECT * FROM users WHERE username=?', (username,)).fetchone()
         if not u:
             flash('该呼号不存在', 'warn')
-        elif not code:
-            flash('请输入验证信息', 'warn')
+        elif u['locked']:
+            flash('该账号已被封禁，请联系管理员', 'warn')
+        elif not (u['verify_hash'] or ''):
+            flash('该账号还没有设置登录验证信息，无法通过本功能重置；请联系管理员重置密码或验证信息', 'warn')
+        elif not vcode:
+            flash('请输入登录验证信息', 'warn')
+        elif not verify_password(vcode, u['verify_hash']):
+            flash('登录验证信息不正确', 'warn')
         elif len(newpw) < 6:
             flash('新密码至少 6 位', 'warn')
         elif newpw != newpw2:
             flash('两次输入的新密码不一致', 'warn')
         else:
-            email = (u['email'] or '')
-            ok = False
-            if email.endswith('@chy.local'):
-                ok = (code == 'chyip')
-            else:
-                ok = (code == email[-4:].lower()) or (code == email.lower())
-            if not ok:
-                flash('验证信息不正确', 'warn')
-            else:
-                db.execute('UPDATE users SET password_hash=? WHERE id=?',
-                           (hash_password(newpw), u['id']))
-                db.commit()
-                flash('密码已重置，请用新密码登录', 'ok')
-                return redirect(url_for('login'))
-    body = frag('''<div class="auth-card">
-<h2>忘记密码</h2>
-<p class="muted">输入呼号验证身份后即可重置密码。验证方式：注册邮箱的后 4 位（未填邮箱的账号填 <b>chyip</b>）</p>
-<form method="post">
-<label>呼号<input name="username" required placeholder="CHY123"></label>
-<label>验证信息（邮箱后 4 位 / chyip）<input name="code" required placeholder="如 @qq.com 的 qq.com 后四位"></label>
-<label>新密码<input type="password" name="new_password" required minlength="6"></label>
-<label>确认新密码<input type="password" name="new_password2" required minlength="6"></label>
-<button class="btn full" type="submit">重置密码</button>
-</form>
-<p class="muted center"><a href="/login">返回登录</a></p>
-</div>''')
-    return render(body, '忘记密码', 'narrow')
+            get_db().execute('UPDATE users SET password_hash=? WHERE id=?',
+                             (hash_password(newpw), u['id']))
+            get_db().commit()
+            flash('密码已重置，请用新密码 + 登录验证信息登录', 'ok')
+            return redirect(url_for('login'))
+        return fp_page(*new_fchal())
+    return fp_page(*new_fchal())
 
 
 @app.route('/profile')
@@ -3506,7 +3605,7 @@ def profile_page():
             '<div class="prog"><i style="width:%d%%"></i></div><p class="muted" style="font-size:12.5px">%s</p>'
             '<div class="chips" style="margin-top:10px"><a class="chip" href="/profile/edit">编辑资料</a>'
             '<a class="chip" href="/checkin">每日签到</a><a class="chip" href="/points">积分明细</a><a class="chip" href="/daily">每日任务</a><a class="chip" href="/shop">积分商城</a><a class="chip" href="/certificate">飞行证书</a>'
-            '<a class="chip" href="/apply">晋升申请</a><a class="chip" href="/atc-exam">管制考试</a><a class="chip" href="/activity">我的动态</a>'
+            '<a class="chip" href="/apply">晋升申请</a><a class="chip" href="/security">登录验证信息</a><a class="chip" href="/atc-exam">管制考试</a><a class="chip" href="/activity">我的动态</a>'
             '<a class="chip" href="/badges">成就徽章</a><a class="chip" href="/flightplan">飞行计划</a>'
             '<a class="chip" href="/flights/export">导出飞行日志 CSV</a><a class="chip" href="/messages">私信</a><a class="chip" href="/favorites">我的收藏</a><a class="chip" href="/following">我的关注</a><a class="chip" href="/profile/export">导出个人数据</a>'
             '<a class="chip" href="/invite">邀请好友</a><a class="chip" href="/monthly">月度报告</a><a class="chip" href="/calendar">飞行日历</a><a class="chip" href="/card">个人名片</a></div></div>'
@@ -3562,6 +3661,7 @@ def tools_page():
     sections = [
         ('个人中心', [
             ('/profile', '个人中心', '资料、等级、积分和统计'),
+            ('/security', '登录验证信息', '设置登录和找回密码的验证信息'),
             ('/profile/edit', '编辑资料', '头像、签名、分公司、月度目标'),
             ('/checkin', '每日签到', '每天签到拿积分，可补签昨天'),
             ('/daily', '每日任务', '完成 3 项任务领 10 积分'),
@@ -4421,9 +4521,10 @@ def member_page(uid):
                       '<button class="btn small" type="submit">调整积分</button></form>'
                       '<div class="chips" style="margin-top:10px">'
                       '<form method="post" action="/members/%d/reset_password" style="display:inline"><button class="btn small ghost" type="submit">重置密码</button></form> '
+                      '<form method="post" action="/members/%d/reset_verify" style="display:inline" onsubmit="return confirm(\'重置该成员的登录验证信息？重置后对方登录时需重新设置\')"><button class="btn small ghost" type="submit">重置验证信息</button></form> '
                       '<form method="post" action="/members/%d/lock" style="display:inline"><button class="btn small %s" type="submit">%s</button></form>'
                       '</div></div>'
-                      % (uid, uid, uid, 'ghost' if r['locked'] else 'danger', '解封账号' if r['locked'] else '封禁账号'))
+                      % (uid, uid, uid, uid, 'ghost' if r['locked'] else 'danger', '解封账号' if r['locked'] else '封禁账号'))
     html = ('<h2 class="pagetitle">成员主页</h2>'
             '<div class="card profile"%s>%s<div><h3>%s %s</h3>'
             '<p class="muted">呼号 %s ｜ 职位 %s ｜ %s ｜ 加入于 %s</p>%s%s%s'
@@ -5794,6 +5895,7 @@ drawSeat();
 @app.route('/changelog')
 def changelog_page():
     versions = [
+        ('v4.0', '2026-12-30', '登录安全升级：新增登录验证信息（密保）——注册必填 4–20 位验证信息；登录需密码 + 验证信息 + 人机验证；老账号登录后强制设置；忘记密码仅可用验证信息重置，取消邮箱后四位与默认 chyip 的不安全找回方式；管理员可在成员主页重置验证信息。功能数更新为 304 项。'),
         ('v3.9', '2026-12-30', '新增考核中心 /exams：C 级基础理论考核（副驾驶）与 B 级应急程序考核（机长），各 20 题 × 5 分、80 分及格，不限次数取最高分；C 级需 25 小时联飞小时、B 级需先通过 C 级并满 80 小时；成绩与联飞小时达标后自动晋升（成员/学员→副驾驶；副驾驶→机长）；未达标只记录成绩；晋升申请中的副驾驶/机长改为按新考核与小时判定。功能数更新为 303 项。'),
         ('v3.8', '2026-12-30', '新增管制席位权限页 /atc：展示管制成员的 CID、姓名、职级、平台、Rating、管制时长、教员、DEL/GND/TWR/PTWR/APP/CTR/FSS 席位权限（可用/见习/无）、活动/在线、FSD 最后登录和最后访问；管理层与管制教员可编辑；通过考试与语音面试、由管理员设为管制后进入名单。功能数更新为 302 项。'),
         ('v3.7', '2026-12-30', '管制考试通过后不再自动晋升：通过（90 分及以上）后，页面和通知提示联系 3107655912 进行语音通话面试；面试通过后再由管理员将职位调整为「管制」。'),
@@ -5825,9 +5927,10 @@ def faq_page():
         ('积分怎么获得？', '每日签到、提交飞行记录、确认航线任务、发布涂装、发讨论/回复、报名连飞活动都能获得积分，具体规则见「积分明细」页。'),
         ('飞行记录怎么导出？', '在「个人中心」点击「导出飞行日志 CSV」，或在 /flights/export 直接下载。'),
         ('为什么航图打不开？', '航图是直接加载网络上的大图，需要几秒到几十秒。请等待加载提示消失；如果还是失败，可以点「新窗口打开原图」。'),
-        ('怎样改密码？', '登录后在个人中心，底部有「修改密码」；忘记密码可以在登录页点「忘记密码」。'),
+        ('怎样改密码？', '登录后在个人中心，底部有「修改密码」；忘记密码可以在登录页点「忘记密码」，需填写登录验证信息和新密码。'),
+        ('忘记验证信息怎么办？', '忘记登录验证信息时无法自行重置，请联系管理员，在成员主页点「重置验证信息」；重置后登录会重新要求设置。'),
         ('怎么发公告或发布任务？', '只有管理员可以发布公告、游戏更新通知和飞行任务。申请成为管理员请联系董事长。'),
-        ('注册时邮箱可以留空吗？', '可以。邮箱是选填的，仅用于找回密码等。'),
+        ('注册时邮箱可以留空吗？', '可以。邮箱是选填的，仅作联系/展示；找回密码使用登录验证信息，不再依赖邮箱。'),
         ('为什么有些功能要登录？', '签到、飞行记录、任务确认、发帖、考试、私信等功能需要知道自己是谁，所以要求登录。'),
         ('网站收费吗？', '不收费。本航司与现实真实航司无关，不售票、不卖任何东西，仅供模拟飞行交流。'),
     ]
@@ -6197,7 +6300,7 @@ def stats_page():
         return ''.join('<tr><td>%s</td><td>%d</td><td>%d</td></tr>' % (esc_html(r[0] or '—'), r[1], r[2]) for r in rows)
     rt = tbl([(r['route'], r['c'], r['s']) for r in routes_rows], '航线', '次数', '分钟')
     at = tbl([(r['ac'], r['c'], r['s']) for r in ac_rows], '机型', '次数', '分钟')
-    html = ('<h2 class="pagetitle">数据统计</h2><p class="pagesub">全站数据概览 · 本站现有 303 项功能</p>'
+    html = ('<h2 class="pagetitle">数据统计</h2><p class="pagesub">全站数据概览 · 本站现有 304 项功能</p>'
             '<section class="stats">' + st + '</section>'
             '<div class="card"><h3>近 6 个月全站飞行分钟</h3>' + chart + '</div>'
             '<div class="two-col"><div class="card"><h3>最热门航线</h3><table class="tbl"><thead><tr><th>航线</th><th>次数</th><th>分钟</th></tr></thead><tbody>' + rt + '</tbody></table></div>'
@@ -8061,7 +8164,7 @@ def sitemap_page():
                    ('/guide', '新手指南'), ('/org', '组织结构'), ('/history', '航司大事记'), ('/about', '关于')]),
         ('个人与积分', [('/flights', '飞行记录'), ('/checkin', '每日签到'), ('/daily', '每日任务'), ('/lucky', '每日抽奖'),
                     ('/points', '积分明细'), ('/ranking', '排行榜'), ('/badges', '成就徽章'), ('/activity', '我的动态'),
-                    ('/apply', '晋升申请'), ('/exam', '晋升考试'), ('/exams', '考核中心'), ('/atc-exam', '管制考试'), ('/atc', '管制席位'), ('/shop', '积分商城'), ('/certificate', '飞行证书'),
+                    ('/apply', '晋升申请'), ('/security', '登录验证信息'), ('/exam', '晋升考试'), ('/exams', '考核中心'), ('/atc-exam', '管制考试'), ('/atc', '管制席位'), ('/shop', '积分商城'), ('/certificate', '飞行证书'),
                     ('/favorites', '我的收藏'), ('/following', '我的关注'), ('/profile/export', '导出个人数据')]),
         ('飞行工具', [('/flightplan', '飞行计划'), ('/fuelcalc', '燃油计算'), ('/windcalc', '风分量'), ('/units', '单位换算'),
                    ('/worldclock', '世界时钟'), ('/boardingpass', '电子登机牌'), ('/weather', '基地天气'), ('/randomroute', '随机航线'),
@@ -8148,6 +8251,22 @@ def member_reset_password(uid):
         db.commit()
         admin_log('重置密码', target['username'])
         flash('新密码：%s（请转告该成员）' % newpw, 'ok')
+    return redirect(url_for('member_page', uid=uid))
+
+
+@app.route('/members/<int:uid>/reset_verify', methods=['POST'])
+@admin_required
+def member_reset_verify(uid):
+    db = get_db()
+    target = db.execute('SELECT * FROM users WHERE id=?', (uid,)).fetchone()
+    if not target:
+        flash('成员不存在', 'warn')
+    else:
+        db.execute('UPDATE users SET verify_hash=NULL WHERE id=?', (uid,))
+        notify(uid, '管理员重置了你的登录验证信息；请重新登录并按提示设置新的验证信息。', '/security')
+        db.commit()
+        admin_log('重置验证信息', target['username'])
+        flash('验证信息已重置；该成员下次登录后需重新设置', 'ok')
     return redirect(url_for('member_page', uid=uid))
 
 
@@ -9252,8 +9371,8 @@ def post_edit(pid):
 
 FEATURE_HELP = [
     ('一、账号与个人', [
-        ('注册 / 登录', '在「注册」页填写 CHY 开头的呼号（如 CHY123）、密码，可选邮箱和邀请码；注册后默认「成员」，由管理员分配职位。登录用呼号或邮箱 + 密码。'),
-        ('忘记密码', '登录页点「忘记密码」，按提示用注册邮箱/呼号重置；也可以在「帮助中心」联系管理员。'),
+        ('注册 / 登录', '在「注册」页填写 CHY 开头的呼号（如 CHY123）、密码、验证信息（4–20 位，必填且请牢记），可选邮箱和邀请码；注册后默认「成员」。登录用呼号或邮箱 + 密码 + 验证信息。'),
+        ('忘记密码', '登录页点「忘记密码」，填写呼号、登录验证信息和验证码重置。若账号未设置验证信息或忘记验证信息，请联系管理员重置。'),
         ('编辑资料', '「我的」→「编辑资料」：改昵称、城市、最爱机型、所属分公司、个人简介、个人签名、月度飞行目标。'),
         ('头像上传', '编辑资料页「头像」卡片上传 png/jpg/jpeg/webp 图片，会显示在个人中心、成员列表和成员主页。'),
         ('修改邮箱', '编辑资料页「修改邮箱」填新邮箱和当前密码，确认后保存。'),
@@ -9427,6 +9546,7 @@ FEATURE_HELP.append(('九、官方平台连接', [
 ]))
 FEATURE_HELP.append(('十、安全加固（脚本登录拦截 / DDoS 防护）', [
     ('禁止脚本登录', '登录与注册需要完成算术人机验证，且由页面脚本计算隐藏校验值并校验来源（同站提交）；非浏览器 User-Agent 的登录/注册请求会被拒绝。同一 IP 10 分钟内失败 5 次将锁定登录 10 分钟。旧登录会话已统一失效，需重新验证。登录状态保持到退出登录或关闭浏览器。'),
+    ('登录验证信息', '每个账号必须设置 4–20 位登录验证信息（不含空格）；注册时必填，老账号登录后强制设置。登录需密码 + 验证信息 + 人机验证；忘记密码只可用验证信息重置，不再使用邮箱后四位/默认 chyip。管理员可在成员主页「重置验证信息」。'),
     ('请求限流', '全站每分钟请求上限、每 IP 每分钟 180 次上限；登录、注册、上传、发帖、评论等敏感接口单独限流，超限返回 429 并提示稍后再试。'),
     ('基础防护', '限制请求体最大 8MB、URL 最大 2000 字符，响应带 X-Content-Type-Options、X-Frame-Options、Referrer-Policy 等安全头。'),
     ('说明', '应用层防护可拦住绝大多数脚本与高频请求；遭遇大流量 DDoS 时仍建议在域名前加 Cloudflare 等 CDN/WAF 清洗。'),
@@ -9474,7 +9594,7 @@ def features_page():
                        % (esc_html(n), how) for n, how in items)
         cards.append('<div class="card"><h3>%s</h3>%s</div>' % (esc_html(cat), rows))
     html = ('<h2 class="pagetitle">功能帮助</h2>'
-            '<p class="pagesub">本站目前共有 <b>303</b> 项功能 · 下面是各项功能的使用方法</p>'
+            '<p class="pagesub">本站目前共有 <b>304</b> 项功能 · 下面是各项功能的使用方法</p>'
             '<div class="card"><p class="muted">用页面右上角的「三条扛」菜单或手机底部导航进入各功能。'
             '遇到问题可在「帮助中心」反馈。</p></div>'
             + ''.join(cards))
