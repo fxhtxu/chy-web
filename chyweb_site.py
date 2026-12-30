@@ -6872,7 +6872,7 @@ def changelog_page():
         ('v3.8', '2026-12-30', '新增管制席位权限页 /atc：展示管制成员的 CID、姓名、职级、平台、Rating、管制时长、教员、DEL/GND/TWR/PTWR/APP/CTR/FSS 席位权限（可用/见习/无）、活动/在线、FSD 最后登录和最后访问；管理层与管制教员可编辑；通过考试与语音面试、由管理员设为管制后进入名单。功能数更新为 302 项。'),
         ('v3.7', '2026-12-30', '管制考试通过后不再自动晋升：通过（90 分及以上）后，页面和通知提示联系 3107655912 进行语音通话面试；面试通过后再由管理员将职位调整为「管制」。'),
         ('v3.6', '2026-12-29', '新增管制考试：100 题（90 道单选 + 10 道航图释义简答），满分 100 分，90 分及以上及格；通过后职位自动晋升为「管制」。题库覆盖空管规则与间隔、空域与 RVSM、航空气象、航图与仪表进近、通信与应急、导航/尾流/NOTAM/机场；航图题要求解释图中标注含义、按关键词评分。'),
-        ('v3.5', '2026-12-29', '新增行为准则韩文版 PDF（행동 강령 · CHY Group Rules of Conduct, Korean Version），资料文件页可下载。'),
+        ('v3.5', '2026-12-29', '新增行为准则韩文版 PDF（행동 강령 · CHYFLY Group Rules of Conduct, Korean Version），资料文件页可下载。'),
         ('v3.4', '2026-12-29', '每日签到奖励调整为每次 +9999999 积分（每天一次）；补签昨天仍扣 10 积分；相关规则说明同步更新。'),
         ('v3.3', '2026-12-29', '按用户要求取消登录会话 7 天有效期与登录/注册验证码 10 分钟时效：登录状态保持到退出登录或关闭浏览器；人机验证、同站来源校验、UA 拦截、限流与失败锁定等其余安全措施保留。'),
         ('v3.2', '2026-12-29', '安全加固：登录会话版本升级（旧会话全部失效，须重新完成人机验证登录）、登录/注册增加同站来源校验；已登录用户访问登录页会显示"已登录"提示。'),
@@ -7974,7 +7974,7 @@ def tips_page():
 @app.route('/guide')
 def guide_page():
     steps = [
-        ('1. 注册与登录', '用一个喜欢的 CHY 呼号注册，无需邮箱验证。登录后可以在「编辑资料」里填写昵称、简介、选择所属分公司、上传头像。'),
+        ('1. 注册与登录', '用一个喜欢的 CHY 呼号注册，填写常用邮箱并完成邮箱验证码。登录后可以在「编辑资料」里填写昵称、简介、选择所属分公司、上传头像。'),
         ('2. 每日签到与任务', '每天在「每日签到」可领 9999999 积分；完成「每日任务」（签到 + 提交飞行记录 + 发帖/回复）再领 10 积分。'),
         ('3. 学习与考试', '在「陆空通话短语」「航空词典」「常见问题」「飞行知识问答」里学习；准备好后参加「晋升考试」，至少答对 8/11 题。'),
         ('4. 提交飞行记录', '在「飞行记录」里提交你的 RFS 航线、机型、飞行分钟数，获得积分并计入排名和个人飞行证书。'),
@@ -9770,7 +9770,7 @@ def dispatch_page():
                  '<label>ICAO 三字码<input name="profile_icao" id="profile_icao" maxlength="4" value="CHY"></label>'
                  '<label>无线电呼号<input name="callsign" id="callsign" maxlength="20" value="CHY"></label></div>')
     parts.append('<div class="row3"><label>航班号前缀<input name="flight_prefix" id="flight_prefix" maxlength="8" value="CHY"></label>'
-                 '<label>签派员署名<input name="dispatcher" id="dispatcher" maxlength="30" value="CHY OPS"></label>'
+                 '<label>签派员署名<input name="dispatcher" id="dispatcher" maxlength="30" value="CHYFLY OPS"></label>'
                  '<label>机长姓名<input name="captain" id="captain" maxlength="30" value="%s"></label></div>' % esc_html(uname))
     parts.append('<h3>机长签名（可选）</h3>'
                  '<canvas id="sigPad" width="480" height="110" style="width:100%;max-width:480px;height:110px;border:1px dashed var(--border);border-radius:12px;background:var(--surface);touch-action:none"></canvas>'
@@ -9955,7 +9955,7 @@ def dispatch_generate():
             'icao': (form.get('profile_icao') or '').strip()[:4] or 'CHY',
             'callsign': (form.get('callsign') or '').strip()[:20] or 'CHY',
             'prefix': (form.get('flight_prefix') or '').strip()[:8] or 'CHY',
-            'dispatcher': (form.get('dispatcher') or '').strip()[:30] or 'CHY OPS',
+            'dispatcher': (form.get('dispatcher') or '').strip()[:30] or 'CHYFLY OPS',
         }
         captain = (form.get('captain') or '').strip()[:30] or (u['nickname'] or u['username'])
         sig = form.get('sig') or ''
@@ -10035,7 +10035,7 @@ def _dispatch_sheet(row, public=False):
     profile_cn = profile.get('cn') or 'CHYFLY'
     profile_en = profile.get('en') or 'CHYFLY'
     callsign = profile.get('callsign') or 'CHY'
-    dispatcher = profile.get('dispatcher') or 'CHY OPS'
+    dispatcher = profile.get('dispatcher') or 'CHYFLY OPS'
     parts = ['<div class="dr-sheet">',
              '<div class="dr-top"><div><div class="dr-brand">%s</div><div class="dr-sub">%s ｜ IATA %s · ICAO %s · 呼号 %s</div></div>'
              '<div class="dr-no">DISPATCH RELEASE<br><b>%s</b><br>%s</div></div>'
@@ -10142,7 +10142,7 @@ def _dispatch_txt(row):
         '起飞油量: %s kg' % row['fuel_ramp'],
         '--- 重量 ---',
         '起飞重量: %s t / 旅客 %s 人 / 货邮 %s kg' % ('%.1f' % (int(row['tow_kg'] or 0) / 1000.0), row['pax'], row['cargo']),
-        '机长: %s   签派员: %s' % (row['captain'] or '', (profile or {}).get('dispatcher') or 'CHY OPS'),
+        '机长: %s   签派员: %s' % (row['captain'] or '', (profile or {}).get('dispatcher') or 'CHYFLY OPS'),
         '数据来源: %s' % (row['source'] or ''),
         '核验链接: %s/dispatch/share/%s' % ((request.url_root or '').rstrip('/'), row['token']),
         '本放行单由 CHYFLY 虚拟航司签派系统生成，仅供模拟飞行。',
