@@ -203,6 +203,10 @@ CREATE TABLE IF NOT EXISTS mail_settings (
     api_key TEXT,
     sender_email TEXT,
     sender_name TEXT,
+    ej_service TEXT,
+    ej_template TEXT,
+    ej_public TEXT,
+    ej_private TEXT,
     enabled INTEGER DEFAULT 0,
     updated_at TEXT
 );
@@ -651,6 +655,10 @@ def init_db():
     hcols = [r['name'] for r in db.execute('PRAGMA table_info(helps)').fetchall()]
     if 'reply' not in hcols:
         db.execute('ALTER TABLE helps ADD COLUMN reply TEXT')
+    mcols = [r['name'] for r in db.execute('PRAGMA table_info(mail_settings)').fetchall()]
+    for col in ('ej_service', 'ej_template', 'ej_public', 'ej_private'):
+        if col not in mcols:
+            db.execute('ALTER TABLE mail_settings ADD COLUMN %s TEXT' % col)
     pcols2 = [r['name'] for r in db.execute('PRAGMA table_info(partners)').fetchall()]
     for col in ('qq_group', 'qq_link'):
         if col not in pcols2:
@@ -1749,18 +1757,55 @@ def _mail_settings():
 
 def _mail_ready():
     s = _mail_settings()
-    return bool(s and s['enabled'] and (s['api_key'] or '').strip() and (s['sender_email'] or '').strip())
+    if not s or not s['enabled']:
+        return False
+    if (s['provider'] or 'brevo').strip().lower() == 'emailjs':
+        return bool((s['ej_service'] or '').strip() and (s['ej_template'] or '').strip()
+                    and (s['ej_public'] or '').strip() and (s['ej_private'] or '').strip())
+    return bool((s['api_key'] or '').strip() and (s['sender_email'] or '').strip())
 
 
 def _mail_send(to_email, subject, text, html=''):
     import urllib.request, urllib.error
     s = _mail_settings()
-    if not (s and s['enabled'] and (s['api_key'] or '').strip() and (s['sender_email'] or '').strip()):
+    if not _mail_ready() or not s:
         return False, '邮件服务尚未配置'
     to_email = (to_email or '').strip().lower()
     if not _EMAIL_RE.match(to_email):
         return False, '收件邮箱格式不正确'
     import json as _json
+    provider = (s['provider'] or 'brevo').strip().lower()
+    if provider == 'emailjs':
+        payload = {
+            'service_id': (s['ej_service'] or '').strip(),
+            'template_id': (s['ej_template'] or '').strip(),
+            'user_id': (s['ej_public'] or '').strip(),
+            'accessToken': (s['ej_private'] or '').strip(),
+            'template_params': {
+                'to_email': to_email, 'subject': subject, 'message': text,
+                'from_name': (s['sender_name'] or 'CHY国际航空集团').strip(),
+                'html': html or '',
+            },
+        }
+        req = urllib.request.Request(
+            'https://api.emailjs.com/api/v1.0/email/send',
+            data=_json.dumps(payload, ensure_ascii=False).encode('utf-8'),
+            headers={'Content-Type': 'application/json', 'Accept': 'application/json',
+                     'User-Agent': 'CHYVirtualAirline/1.0'},
+            method='POST')
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                resp.read()
+            return True, '已发送'
+        except urllib.error.HTTPError as e:
+            msg = ''
+            try:
+                msg = e.read().decode('utf-8', 'replace')[:300]
+            except Exception:
+                pass
+            return False, msg or ('EmailJS HTTP %s' % e.code)
+        except Exception:
+            return False, '无法连接 EmailJS 发信服务，请稍后重试'
     payload = {
         'sender': {'name': (s['sender_name'] or 'CHY国际航空集团').strip(), 'email': (s['sender_email'] or '').strip().lower()},
         'to': [{'email': to_email}],
@@ -1904,46 +1949,100 @@ def admin_mail_page():
     db = get_db()
     if request.method == 'POST':
         existing = _mail_settings()
+        provider = (request.form.get('provider') or 'brevo').strip().lower()
+        if provider not in ('brevo', 'emailjs'):
+            provider = 'brevo'
         api_key = (request.form.get('api_key') or '').strip()
         if not api_key and existing and not request.form.get('clear_key'):
             api_key = existing['api_key'] or ''
+        ej_private = (request.form.get('ej_private') or '').strip()
+        if not ej_private and existing and not request.form.get('clear_ej'):
+            ej_private = existing['ej_private'] or ''
+        ej_service = (request.form.get('ej_service') or '').strip()[:40]
+        if not ej_service and existing:
+            ej_service = existing['ej_service'] or ''
+        ej_template = (request.form.get('ej_template') or '').strip()[:40]
+        if not ej_template and existing:
+            ej_template = existing['ej_template'] or ''
+        ej_public = (request.form.get('ej_public') or '').strip()[:80]
+        if not ej_public and existing:
+            ej_public = existing['ej_public'] or ''
         sender_email = (request.form.get('sender_email') or '').strip().lower()[:80]
         sender_name = (request.form.get('sender_name') or '').strip()[:60] or 'CHY国际航空集团'
         enabled = 1 if request.form.get('enabled') else 0
-        if sender_email and not _EMAIL_RE.match(sender_email):
+        bad = (provider == 'brevo' and sender_email and not _EMAIL_RE.match(sender_email))
+        if bad:
             flash('发件邮箱格式不正确', 'warn')
         else:
-            if enabled and (not api_key or not sender_email):
-                enabled = 0
-                flash('已保存，但缺少 API Key 或发件邮箱，邮件验证码暂时不会启用', 'warn')
+            if provider == 'emailjs':
+                if enabled and not (ej_service and ej_template and ej_public and ej_private):
+                    enabled = 0
+                    flash('已保存，但 EmailJS 的 Service ID / Template ID / Public Key / Private Key 未填全，暂未启用', 'warn')
+                else:
+                    flash('邮件设置已保存', 'ok')
             else:
-                flash('邮件设置已保存', 'ok')
-            db.execute('INSERT OR REPLACE INTO mail_settings(id,provider,api_key,sender_email,sender_name,enabled,updated_at) VALUES(1,?,?,?,?,?,?)',
-                       ('brevo', api_key, sender_email, sender_name, enabled, now_str()))
+                if enabled and (not api_key or not sender_email):
+                    enabled = 0
+                    flash('已保存，但缺少 API Key 或发件邮箱，暂未启用', 'warn')
+                else:
+                    flash('邮件设置已保存', 'ok')
+            db.execute('INSERT OR REPLACE INTO mail_settings(id,provider,api_key,sender_email,sender_name,ej_service,ej_template,ej_public,ej_private,enabled,updated_at) VALUES(1,?,?,?,?,?,?,?,?,?,?)',
+                       (provider, api_key, sender_email, sender_name, ej_service, ej_template, ej_public, ej_private, enabled, now_str()))
             db.commit()
     s = _mail_settings()
     configured = _mail_ready()
-    key_state = '已保存（不显示明文）' if (s and (s['api_key'] or '').strip()) else '未保存'
+    provider_now = (s['provider'] if s and s['provider'] else 'brevo').lower()
     enabled_checked = ' checked' if (s and s['enabled']) else ''
+    brevo_sel = ' selected' if provider_now != 'emailjs' else ''
+    ej_sel = ' selected' if provider_now == 'emailjs' else ''
+    api_state = '已保存' if (s and (s['api_key'] or '').strip()) else '未保存'
+    ej_state = '已保存' if (s and (s['ej_private'] or '').strip()) else '未保存'
     parts = ['<h2 class="pagetitle">邮件设置</h2>',
-             '<p class="pagesub">用 Brevo HTTPS API 发信（不依赖 SMTP）；用于注册、忘记密码、修改邮箱的验证码。</p>',
-             '<div class="card"><h3>当前状态</h3><p>邮件验证码：%s ｜ API Key：%s ｜ 发件邮箱：%s</p>'
-             '<p class="muted" style="font-size:12px">发件邮箱必须先在 Brevo 的 Senders 中完成验证，否则 Brevo 会拒绝发信。</p></div>'
+             '<p class="pagesub">用 Brevo 或 EmailJS 的 HTTPS API 发信（不依赖 SMTP）；用于注册、忘记密码、修改邮箱的验证码。</p>',
+             '<div class="card"><h3>当前状态</h3><p>邮件验证码：%s ｜ 发信方式：%s</p>'
+             '<p class="muted" style="font-size:12px">Brevo 需要手机验证；没有手机号可改用 EmailJS（只需邮箱注册 + Gmail 授权）。</p></div>'
              % ('<b style="color:#1e7a3c">已启用</b>' if configured else '<b style="color:#8a5d00">未启用 / 未配置完整</b>',
-                esc_html(key_state), esc_html((s['sender_email'] if s and s['sender_email'] else '未设置'))),
-             '<div class="card"><h3>Brevo API 配置</h3>'
-             '<p class="muted" style="font-size:12.5px">到 Brevo → SMTP &amp; API → API Keys 创建 key；在 Senders 中添加并验证你的 Gmail 发件地址。</p>'
-             '<form method="post" class="form">'
-             '<label>Brevo API Key<input type="password" name="api_key" autocomplete="off" placeholder="留空 = 保持已保存的 Key"></label>'
-             '<div class="row2"><label>发件人邮箱<input type="email" name="sender_email" value="%s" placeholder="yourname@gmail.com"></label>'
-             '<label>发件人名称<input name="sender_name" value="%s" maxlength="60"></label></div>'
-             '<label><input type="checkbox" name="enabled" value="1"%s> 启用邮件验证码</label>'
-             '<label><input type="checkbox" name="clear_key" value="1"> 清除已保存的 API Key</label>'
-             '<button class="btn" type="submit">保存邮件设置</button></form></div>'
-             % (esc_html(s['sender_email'] if s and s['sender_email'] else ''), esc_html(s['sender_name'] if s and s['sender_name'] else 'CHY国际航空集团'), enabled_checked)]
+                'EmailJS' if provider_now == 'emailjs' else 'Brevo')]
+    parts.append('<div class="card"><h3>发信配置</h3><form method="post" class="form">')
+    parts.append('<label>发信方式<select name="provider" id="mailProvider">'
+                 '<option value="brevo"%s>Brevo API（需要手机号验证）</option>'
+                 '<option value="emailjs"%s>EmailJS（邮箱注册 + Gmail 授权，不需要手机号）</option>'
+                 '</select></label>' % (brevo_sel, ej_sel))
+    parts.append('<label>发件人名称<input name="sender_name" value="%s" maxlength="60"></label>' %
+                 esc_html(s['sender_name'] if s and s['sender_name'] else 'CHY国际航空集团'))
+    parts.append('<div id="brevoFields" style="margin-top:8px">'
+                 '<h3>Brevo API</h3>'
+                 '<p class="muted" style="font-size:12px">Brevo → SMTP &amp; API → API Keys 创建 key；Senders 中验证发件邮箱。'
+                 '已有的 API Key：%s。</p>'
+                 '<label>Brevo API Key<input type="password" name="api_key" autocomplete="off" placeholder="留空 = 保持已保存的 Key"></label>'
+                 '<label>发件邮箱<input type="email" name="sender_email" value="%s" placeholder="yourname@gmail.com"></label>'
+                 '<label><input type="checkbox" name="clear_key" value="1"> 清除已保存的 Brevo API Key</label></div>'
+                 % (esc_html(api_state), esc_html(s['sender_email'] if s and s['sender_email'] else '')))
+    parts.append('<div id="emailjsFields" style="margin-top:8px">'
+                 '<h3>EmailJS</h3>'
+                 '<p class="muted" style="font-size:12px">EmailJS 注册只需邮箱；使用 Gmail 授权，不走 SMTP。已有 Private Key：%s。</p>'
+                 '<p class="muted" style="font-size:12px">步骤：EmailJS 注册 → Email Services → Add New Service → Gmail → Connect；'
+                 'Email Templates → 新建模板，To Email 填 <code>&#123;&#123;to_email&#125;&#125;</code>，'
+                 'Subject 填 <code>&#123;&#123;subject&#125;&#125;</code>，Content 填 <code>&#123;&#123;message&#125;&#125;</code>；'
+                 'Account → General → API Keys 复制 Public Key / Private Key；'
+                 'Account → Security 勾选 <b>Allow EmailJS API for non-browser applications</b>。</p>'
+                 '<div class="row2"><label>Service ID<input name="ej_service" value="%s" maxlength="40" placeholder="service_xxxxxxx"></label>'
+                 '<label>Template ID<input name="ej_template" value="%s" maxlength="40" placeholder="template_xxxxxxx"></label></div>'
+                 '<div class="row2"><label>Public Key<input name="ej_public" value="%s" maxlength="80" placeholder="Public Key"></label>'
+                 '<label>Private Key<input type="password" name="ej_private" autocomplete="off" placeholder="留空 = 保持已保存的 Private Key"></label></div>'
+                 '<label><input type="checkbox" name="clear_ej" value="1"> 清除已保存的 EmailJS Private Key</label></div>'
+                 % (esc_html(ej_state), esc_html(s['ej_service'] if s and s['ej_service'] else ''),
+                    esc_html(s['ej_template'] if s and s['ej_template'] else ''),
+                    esc_html(s['ej_public'] if s and s['ej_public'] else '')))
+    parts.append('<label><input type="checkbox" name="enabled" value="1"%s> 启用邮件验证码</label>' % enabled_checked)
+    parts.append('<button class="btn" type="submit">保存邮件设置</button></form></div>')
     parts.append('<div class="card"><h3>测试发信</h3><form method="post" action="/admin/mail/test" class="form">'
                  '<label>测试收件邮箱<input type="email" name="to" required placeholder="yourname@gmail.com"></label>'
                  '<button class="btn" type="submit">发送测试邮件</button></form></div>')
+    parts.append('<script>(function(){var p=document.getElementById("mailProvider");'
+                 'if(!p)return;function t(){var b=document.getElementById("brevoFields"),e=document.getElementById("emailjsFields");'
+                 'if(b)b.style.display=(p.value==="brevo")?"":"none";if(e)e.style.display=(p.value==="emailjs")?"":"none";}'
+                 'p.addEventListener("change",t);t();})();</script>')
     parts.append('<p><a class="btn ghost" href="/admin">← 返回管理后台</a></p>')
     return render(''.join(parts), '邮件设置')
 
@@ -1953,10 +2052,10 @@ def admin_mail_page():
 def admin_mail_test():
     to = (request.form.get('to') or '').strip().lower()
     if not _mail_ready():
-        flash('请先保存并启用 Brevo API 配置', 'warn')
+        flash('请先保存并启用邮件发信配置', 'warn')
     else:
         ok, msg = _mail_send(to, 'CHY国际航空集团 · 发信测试',
-                             '这是一封来自 CHY 官网的测试邮件。\n如果你收到这封邮件，说明 Brevo 发信配置成功。')
+                             '这是一封来自 CHY 官网的测试邮件。\n如果你收到这封邮件，说明邮件发信配置成功。')
         flash(('测试邮件已发送，请查收' if ok else ('测试发送失败：' + msg)), 'ok' if ok else 'warn')
     return redirect(url_for('admin_mail_page'))
 
@@ -6362,6 +6461,7 @@ drawSeat();
 @app.route('/changelog')
 def changelog_page():
     versions = [
+        ('v4.4', '2026-12-30', '邮件设置新增 EmailJS 通道：没有手机号无法注册 Brevo 时，可用邮箱注册 EmailJS 并连接 Gmail，无需 SMTP 或手机号；后台可选择 Brevo / EmailJS 并填写对应字段，继续支持测试发信。邮箱验证码用途和过渡兜底规则不变。'),
         ('v4.3', '2026-12-30', '新增邮箱验证码（Brevo HTTPS API）：注册、忘记密码、修改邮箱均可用 6 位邮箱验证码；管理后台新增「邮件设置」/admin/mail，可配置 Brevo API Key、已验证发件邮箱并测试发信。PythonAnywhere 免费账户禁止 SMTP，因此不使用 Gmail SMTP。邮件服务配置前保留原验证信息兜底，配置后自动切换；注册邮箱改为必填。登录仍然不需要验证码。功能数更新为 309 项。'),
         ('v4.2', '2026-12-30', '从外部网站迁入不重叠的航空运行功能：机身档案（按注册号查航司/机型/Mode-S/实拍，数据来自 ADS-B DB 与 Planespotters）、拍机墙（照片上传 + 管理员审核 + 我的上传）、签派系统（SimBrief 同步、自定义航司抬头、放行单编号、二维码核验、机长手写签名、打印/存为 PDF、TXT 下载、我的放行单）；首页新增 CAAC 安全飞行天数与北京时间。登录注册、考核中心、连飞活动/公告、机队/航线/关于等重叠功能未重复迁入。功能数更新为 308 项。'),
         ('v4.1', '2026-12-30', '调整验证信息流程：登录不再要求验证信息，也不需要强制设置；验证信息只用于注册和忘记密码（忘记密码仍要求呼号 + 验证信息 + 人机验证）。老账号可登录后在个人中心补设；管理员仍可在成员主页重置验证信息。'),
@@ -6398,12 +6498,12 @@ def faq_page():
         ('飞行记录怎么导出？', '在「个人中心」点击「导出飞行日志 CSV」，或在 /flights/export 直接下载。'),
         ('为什么航图打不开？', '航图是直接加载网络上的大图，需要几秒到几十秒。请等待加载提示消失；如果还是失败，可以点「新窗口打开原图」。'),
         ('怎样改密码？', '登录后在个人中心，底部有「修改密码」；忘记密码可以在登录页点「忘记密码」，填写呼号 / 邮箱、邮箱验证码和新密码（邮件未配置时仍用验证信息）。'),
-        ('邮箱验证码收不到怎么办？', '先检查垃圾邮件箱；60 秒后可重新发送。若管理员尚未启用 Brevo，注册 / 忘记密码 / 改邮箱会暂时使用验证信息。发件邮箱还要在 Brevo Senders 里验证。'),
+        ('邮箱验证码收不到怎么办？', '先检查垃圾邮件箱；60 秒后可重新发送。若管理员尚未配置 Brevo 或 EmailJS，注册 / 忘记密码 / 改邮箱会暂时使用验证信息。EmailJS 需在 Security 开启非浏览器 API 访问并连接 Gmail；Brevo 需先用手机验证并在 Senders 验证发件邮箱。'),
         ('怎么发公告或发布任务？', '只有管理员可以发布公告、游戏更新通知和飞行任务。申请成为管理员请联系董事长。'),
         ('注册时邮箱可以留空吗？', '不可以。现在注册必须填写真实邮箱，用于接收注册 / 忘记密码 / 修改邮箱的验证码；不再使用邮箱后四位或默认 chyip。'),
         ('为什么有些功能要登录？', '签到、飞行记录、任务确认、发帖、考试、私信等功能需要知道自己是谁，所以要求登录。'),
         ('网站收费吗？', '不收费。本航司与现实真实航司无关，不售票、不卖任何东西，仅供模拟飞行交流。'),
-        ('邮箱验证码怎么启用？', '管理员进入「管理后台 → 邮件设置」(/admin/mail)，填写 Brevo API Key 和已验证的发件邮箱并启用；保存后用测试发信确认。未启用时保留验证信息兜底。'),
+        ('邮箱验证码怎么启用？', '管理员进入「管理后台 → 邮件设置」(/admin/mail)：有手机号可用 Brevo API；没有手机号可改用 EmailJS（邮箱注册 + Gmail 授权）。填好并启用后点测试发信；未启用时保留验证信息兜底。'),
     ]
     body = ''.join('<details class="faq"><summary>%s</summary><p>%s</p></details>' % (esc_html(q), esc_html(a)) for q, a in qa)
     return render('<h2 class="pagetitle">常见问题</h2><p class="pagesub">使用中可能遇到的问题</p>' + body, '常见问题')
@@ -11119,12 +11219,13 @@ FEATURE_HELP.append(('十七、运行动态展示', [
 ]))
 
 
-FEATURE_HELP.append(('十八、邮箱验证码（Brevo API）', [
+FEATURE_HELP.append(('十八、邮箱验证码（Brevo / EmailJS）', [
     ('用途', '注册、忘记密码、修改邮箱使用 6 位邮箱验证码；验证码 10 分钟有效，同一邮箱 60 秒内不可重复发送；登录仍不需要验证码。'),
-    ('配置入口', '管理员进入「管理后台 → 邮件设置」或访问 /admin/mail，填写 Brevo API Key、已在 Brevo Senders 验证的发件邮箱和发件人名称，勾选启用；可用测试发信验证。'),
-    ('为什么不走 SMTP', 'PythonAnywhere 免费账户禁止 SMTP 出站，Gmail 也没有单独的 SMTP 开关；因此使用 Brevo 的 HTTPS API，避免 SMTP 限制。'),
-    ('过渡与兜底', '邮件服务未配置完整时，注册 / 忘记密码 / 改邮箱仍使用原有验证信息；配置并启用后自动切换到邮箱验证码，无需改数据。注册时邮箱必填。'),
-    ('管理员操作', '发件邮箱必须先在 Brevo 验证；API Key 保存在后台，不在页面显示明文；修改邮箱需要当前密码 + 新邮箱验证码；忘记验证码或收不到可联系管理员。'),
+    ('Brevo 配置', '管理员进入「管理后台 → 邮件设置」/admin/mail，选择 Brevo，填写 API Key、在 Brevo Senders 验证过的发件邮箱和发件人名称；Brevo 注册需要手机验证。'),
+    ('EmailJS 配置（无手机号可用）', '选择 EmailJS：注册只需邮箱；Email Services 添加 Gmail 服务并授权；Email Templates 新建模板，To Email 填 &#123;&#123;to_email&#125;&#125;、Subject 填 &#123;&#123;subject&#125;&#125;、Content 填 &#123;&#123;message&#125;&#125;；Account → General 取 Public/Private Key；Account → Security 勾选允许非浏览器 API 访问。'),
+    ('为什么不走 SMTP', 'PythonAnywhere 免费账户禁止 SMTP 出站，Gmail 也没有单独的 SMTP 开关；所以使用 Brevo 或 EmailJS 的 HTTPS API，避开 SMTP 限制。'),
+    ('过渡与兜底', '邮件服务未配置完整时，注册 / 忘记密码 / 改邮箱仍使用原有验证信息；配置并启用后自动切换到邮箱验证码。注册时邮箱必填。'),
+    ('管理员操作', '两种服务的关键密钥都只保存在后台，页面不回显明文；修改邮箱需要当前密码 + 新邮箱验证码；发送失败先看测试发信返回的具体错误。'),
 ]))
 
 
