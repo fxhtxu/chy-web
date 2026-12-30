@@ -11,6 +11,7 @@ import os, random, sqlite3, string, time, hashlib, secrets, re, threading
 from datetime import datetime, timedelta
 from html import escape as esc_html
 import math
+import json
 from functools import wraps
 from flask import (Flask, g, redirect, request, session, url_for, flash,
                    jsonify, Response, send_file, send_from_directory, render_template_string)
@@ -457,6 +458,64 @@ CREATE TABLE IF NOT EXISTS profile_views (
 CREATE TABLE IF NOT EXISTS site_visits (
     id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS aircraft_cache (
+    reg TEXT PRIMARY KEY,
+    payload TEXT NOT NULL,
+    fetched_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS spotter_photos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    airline TEXT,
+    aircraft TEXT,
+    registration TEXT,
+    livery TEXT,
+    shot_date TEXT,
+    photographer TEXT,
+    location TEXT,
+    image TEXT NOT NULL,
+    status TEXT DEFAULT '待审核',
+    review_note TEXT,
+    reviewed_by INTEGER,
+    reviewed_at TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS dispatch_releases (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    release_no TEXT UNIQUE NOT NULL,
+    token TEXT UNIQUE NOT NULL,
+    flight_no TEXT,
+    flight_date TEXT,
+    std TEXT,
+    sta TEXT,
+    dep TEXT,
+    des TEXT,
+    ac_type TEXT,
+    reg TEXT,
+    fl TEXT,
+    altn TEXT,
+    route TEXT,
+    sid TEXT,
+    star TEXT,
+    apch TEXT,
+    dist_nm INTEGER,
+    eet_min INTEGER,
+    fuel_taxi INTEGER,
+    fuel_trip INTEGER,
+    fuel_cont INTEGER,
+    fuel_altn INTEGER,
+    fuel_res INTEGER,
+    fuel_ramp INTEGER,
+    tow_kg INTEGER,
+    pax INTEGER,
+    cargo INTEGER,
+    captain TEXT,
+    captain_sig TEXT,
+    source TEXT,
+    profile_json TEXT,
+    created_at TEXT NOT NULL
+);
 """
 
 
@@ -667,6 +726,9 @@ BASE = """<!doctype html>
       <a href="/updates">游戏更新通知</a>
       <a href="/liveries">涂装展览</a>
       <a href="/routes">热门航线</a>
+      <a href="/aircraft-reg">机身档案</a>
+      <a href="/spotter">拍机墙</a>
+      <a href="/dispatch">签派系统</a>
       <a href="/charts">航图查看</a>
       <a href="/events">连飞活动</a>
       <a href="/forum">讨论区</a>
@@ -1204,6 +1266,68 @@ details.faq p{margin:8px 0 0;color:var(--text-2);font-size:14px;line-height:1.7}
 }
 """
 
+CSS += """
+/* 机身档案 / 拍机墙 / 签派系统 */
+.reg-hero{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.reg-result{margin-top:14px}
+.reg-photo{width:100%;max-width:560px;border-radius:16px;border:1px solid var(--border);object-fit:cover}
+.reg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:12px}
+.reg-fact{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px}
+.reg-fact span{display:block;font-size:11.5px;color:var(--text-2)}
+.reg-fact b{display:block;font-size:14px;margin-top:3px;word-break:break-word}
+.reg-examples{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.spot-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.spot-card{border:1px solid var(--border);border-radius:16px;overflow:hidden;background:var(--surface);display:flex;flex-direction:column}
+.spot-card img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:#1113}
+.spot-body{padding:10px 11px 11px}
+.spot-body h4{margin:0 0 4px;font-size:14px}
+.spot-meta{font-size:11.5px;color:var(--text-2);line-height:1.55}
+.spot-badge{display:inline-block;font-size:11px;padding:2px 7px;border-radius:999px;background:var(--surface);border:1px solid var(--border);margin-right:4px}
+.spot-badge.ok{color:#1e7a3c;background:rgba(48,209,88,.12);border-color:rgba(48,209,88,.35)}
+.spot-badge.wait{color:#8a5d00;background:rgba(255,159,10,.12);border-color:rgba(255,159,10,.35)}
+.spot-badge.no{color:#a12727;background:rgba(255,59,48,.12);border-color:rgba(255,59,48,.32)}
+.spot-form .row2 label{margin-bottom:8px}
+.spot-detail{max-width:820px;margin:0 auto}
+.spot-detail img{width:100%;border-radius:16px;border:1px solid var(--border)}
+.spot-review{border:1px solid var(--border);border-radius:14px;padding:12px;margin:12px 0;background:var(--surface)}
+.spot-review img{width:100%;max-width:360px;border-radius:12px}
+.dispatch-grid{display:grid;grid-template-columns:1.2fr .8fr;gap:14px;align-items:start}
+@media(max-width:800px){.dispatch-grid{grid-template-columns:1fr}}
+.dispatch-form label{margin-bottom:8px}
+.dispatch-form .row2,.dispatch-form .row3{gap:8px}
+.dispatch-preview .kv{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--border);font-size:12.5px}
+.dispatch-preview .kv b{text-align:right}
+.dr-sheet{background:#fff;color:#15233d;border-radius:18px;padding:24px;max-width:900px;margin:0 auto;box-shadow:0 8px 30px #0002}
+.dr-top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;border-bottom:2px solid #15233d;padding-bottom:12px}
+.dr-brand{font-size:22px;font-weight:800;letter-spacing:1px}
+.dr-sub{font-size:11px;color:#59667a;margin-top:3px}
+.dr-no{text-align:right;font-family:monospace;font-size:12px;color:#59667a}
+.dr-title{font-size:13px;letter-spacing:.18em;font-weight:700;margin:16px 0}
+.dr-route{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#f0f4fa;border-radius:12px;padding:12px 16px;margin:8px 0 14px}
+.dr-code{font-size:28px;font-weight:800;letter-spacing:1px}
+.dr-arrow{font-size:20px;color:#7a8698}
+.dr-cols{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:650px){.dr-cols{grid-template-columns:1fr}}
+.dr-block h4{font-size:11px;letter-spacing:.12em;color:#68758a;margin:0 0 5px;text-transform:uppercase}
+.dr-block table{width:100%;border-collapse:collapse;font-size:12px}
+.dr-block td{padding:3px 0;vertical-align:top}
+.dr-block td:first-child{color:#68758a;width:42%}
+.dr-block td:last-child{text-align:right;font-weight:600}
+.dr-qr{text-align:center}
+.dr-qr img{width:128px;height:128px;border:1px solid #ccd6e5;border-radius:8px;background:#fff}
+.dr-sig{margin-top:18px;border-top:1px solid #ccd6e5;padding-top:10px;display:flex;justify-content:space-between;gap:16px}
+.dr-sig img{max-height:64px;max-width:220px}
+.dr-sig small{color:#68758a;font-size:11px}
+.dr-foot{margin-top:16px;color:#68758a;font-size:10.5px;line-height:1.5}
+@media print{
+ body{background:#fff!important}
+ .topbar,.footer,.mobnav,#chyProgress,#toTop,.sitenotice,.flashwrap,.no-print{display:none!important}
+ .wrap{max-width:none!important;width:100%!important;padding:0!important;margin:0!important}
+ .dr-sheet{box-shadow:none;border-radius:0;padding:10mm;max-width:none}
+ .dr-sheet *{ -webkit-print-color-adjust:exact; print-color-adjust:exact }
+}
+"""
+
 
 def render(content, title='首页', mainclass=''):
     import re
@@ -1515,7 +1639,21 @@ def home():
 <div class="hero-actions"><a class="btn big" href="/register">加入我们</a> <a class="btn big ghost" href="/routes">热门航线</a></div>
 </section>
 <div class="disclaimer"><b>免责声明：</b>本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益，仅用于模拟飞行交流。</div>
-<div class="card" style="text-align:center;margin-top:14px">本站目前共有 <b>304</b> 项功能 · <a href="/features"><b>功能帮助与使用说明 →</b></a></div>
+<div class="card" style="margin-top:14px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+<span style="font-size:11px;letter-spacing:.14em;color:var(--text-2);font-weight:700">CAAC SAFE FLIGHT · 中国民航</span>
+<span style="font-size:13px">运输航空持续安全飞行 <b id="caacDays">—</b> 天 <span class="muted">（自 2022-03-22）</span> · 北京时间 <b id="bjClock">--:--</b></span>
+</div>
+<script>
+(function(){
+  function p(n){return n<10?'0'+n:''+n;}
+  var start=Date.UTC(2022,2,22);
+  var days=Math.floor((Date.now()-start)/86400000);
+  var el=document.getElementById('caacDays'); if(el) el.textContent=days;
+  function tick(){var d=new Date(); var t=new Date(d.getTime()+8*3600000); var c=document.getElementById('bjClock'); if(c) c.textContent=p(t.getUTCHours())+':'+p(t.getUTCMinutes());}
+  tick(); setInterval(tick,30000);
+})();
+</script>
+<div class="card" style="text-align:center;margin-top:14px">本站目前共有 <b>308</b> 项功能 · <a href="/features"><b>功能帮助与使用说明 →</b></a></div>
 <section class="stats">
 <div class="card stat"><div class="num">{{ n_user }}</div><div class="lbl">成员</div></div>
 <div class="card stat"><div class="num">{{ n_task }}</div><div class="lbl">执飞任务</div></div>
@@ -1539,6 +1677,9 @@ def home():
 <a class="chip" href="/boardingpass">电子登机牌</a>
 <a class="chip" href="/weather">基地天气</a>
 <a class="chip" href="/events">连飞活动</a>
+<a class="chip" href="/dispatch">签派系统</a>
+<a class="chip" href="/aircraft-reg">机身档案</a>
+<a class="chip" href="/spotter">拍机墙</a>
 <a class="chip" href="/forum">讨论区</a>
 <a class="chip" href="/randomroute">随机航线</a>
 <a class="chip" href="/compare">机型对比</a>
@@ -2632,6 +2773,9 @@ def aircraft_page():
     html = (
         '<h2 class="pagetitle">机型大全</h2>'
         '<p class="pagesub">常见民航客机参数速查 · 共 ' + str(len(CHY_AIRCRAFT)) + ' 款</p>'
+        '<div class="card" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">'
+        '<span>想查某一架真实机体？输入注册号看航司、机型、Mode-S、运营历史与同机实拍。</span>'
+        '<a class="btn small" href="/aircraft-reg">去查机身档案 →</a></div>'
         '<div class="card"><input class="searchinput" id="acSearch" placeholder="搜索机型 / 制造商 / 典型航线"></div>'
         '<div class="grid3" id="acGrid">' + ''.join(cards) + '</div>'
         '<script>(function(){var s=document.getElementById("acSearch");s.oninput=function(){'
@@ -2856,7 +3000,7 @@ def help_page():
 def about_page():
     html = '''<h2 class="pagetitle">关于 CHY国际航空集团</h2>
 <div class="card"><h3>集团简介</h3><p>CHY国际航空集团（CHY International Airlines Group）是 <b>CTY 垂天云集团</b> 旗下公司，面向 RFS（Real Flight Simulator）的虚拟航司与连飞组织，主基地武汉天河机场（ZHHH），副基地成都双流机场（ZUUU），另有厦门高崎（ZSAM）、成都天府（ZUTF）基地。</p>
-<p class="muted">本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</p><p class="muted">本站目前共有 <b>304</b> 项功能 · <a href="/features">查看功能帮助</a></p></div>
+<p class="muted">本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</p><p class="muted">本站目前共有 <b>308</b> 项功能 · <a href="/features">查看功能帮助</a></p></div>
 <div class="two-col"><div class="card"><h3>联系我们</h3><ul class="kv">
 <li><span>QQ群</span><b>468838846</b></li><li><span>QQ群</span><b>721101069</b></li>
 <li><span>技术对接</span><b>CHY9921</b></li></ul></div>
@@ -3736,6 +3880,11 @@ def tools_page():
             ('/manual', '运行手册', '航司运行手册精简版'),
         ]),
     ]
+    sections.append(('运行与航空摄影', [
+        ('/dispatch', '签派系统', '生成签派放行单，支持 SimBrief 同步、二维码核验、签名与打印'),
+        ('/aircraft-reg', '机身档案', '按注册号查航司、机型、Mode-S 与同机实拍'),
+        ('/spotter', '拍机墙', '上传与浏览航空摄影，支持管理员审核'),
+    ]))
     sections.append(('知识库与指南', [('/kb/' + k, v['title'], v['desc']) for k, v in KB.items()]))
     sections.append(('本轮新增', [
         ('/visitors', '访客记录', '谁看过我的个人主页'),
@@ -5862,6 +6011,7 @@ drawSeat();
 @app.route('/changelog')
 def changelog_page():
     versions = [
+        ('v4.2', '2026-12-30', '从外部网站迁入不重叠的航空运行功能：机身档案（按注册号查航司/机型/Mode-S/实拍，数据来自 ADS-B DB 与 Planespotters）、拍机墙（照片上传 + 管理员审核 + 我的上传）、签派系统（SimBrief 同步、自定义航司抬头、放行单编号、二维码核验、机长手写签名、打印/存为 PDF、TXT 下载、我的放行单）；首页新增 CAAC 安全飞行天数与北京时间。登录注册、考核中心、连飞活动/公告、机队/航线/关于等重叠功能未重复迁入。功能数更新为 308 项。'),
         ('v4.1', '2026-12-30', '调整验证信息流程：登录不再要求验证信息，也不需要强制设置；验证信息只用于注册和忘记密码（忘记密码仍要求呼号 + 验证信息 + 人机验证）。老账号可登录后在个人中心补设；管理员仍可在成员主页重置验证信息。'),
         ('v4.0', '2026-12-30', '登录安全升级：新增登录验证信息（密保）——注册必填 4–20 位验证信息；登录需密码 + 验证信息 + 人机验证；老账号登录后强制设置；忘记密码仅可用验证信息重置，取消邮箱后四位与默认 chyip 的不安全找回方式；管理员可在成员主页重置验证信息。功能数更新为 304 项。'),
         ('v3.9', '2026-12-30', '新增考核中心 /exams：C 级基础理论考核（副驾驶）与 B 级应急程序考核（机长），各 20 题 × 5 分、80 分及格，不限次数取最高分；C 级需 25 小时联飞小时、B 级需先通过 C 级并满 80 小时；成绩与联飞小时达标后自动晋升（成员/学员→副驾驶；副驾驶→机长）；未达标只记录成绩；晋升申请中的副驾驶/机长改为按新考核与小时判定。功能数更新为 303 项。'),
@@ -6268,7 +6418,7 @@ def stats_page():
         return ''.join('<tr><td>%s</td><td>%d</td><td>%d</td></tr>' % (esc_html(r[0] or '—'), r[1], r[2]) for r in rows)
     rt = tbl([(r['route'], r['c'], r['s']) for r in routes_rows], '航线', '次数', '分钟')
     at = tbl([(r['ac'], r['c'], r['s']) for r in ac_rows], '机型', '次数', '分钟')
-    html = ('<h2 class="pagetitle">数据统计</h2><p class="pagesub">全站数据概览 · 本站现有 304 项功能</p>'
+    html = ('<h2 class="pagetitle">数据统计</h2><p class="pagesub">全站数据概览 · 本站现有 308 项功能</p>'
             '<section class="stats">' + st + '</section>'
             '<div class="card"><h3>近 6 个月全站飞行分钟</h3>' + chart + '</div>'
             '<div class="two-col"><div class="card"><h3>最热门航线</h3><table class="tbl"><thead><tr><th>航线</th><th>次数</th><th>分钟</th></tr></thead><tbody>' + rt + '</tbody></table></div>'
@@ -8122,6 +8272,970 @@ def atc_member_edit(uid):
     return render(''.join(form), '编辑管制席位')
 
 
+
+# ==========================================================================
+# 机身档案（按注册号查询）
+# ==========================================================================
+_AIRCRAFT_KNOWN = {
+    'B-919A': {
+        'airline': '中国东方航空', 'serial': '001', 'delivery': '2022-12-09',
+        'history': [
+            ['2022.12', '交付运营', '全球首架交付的 C919，交付中国东方航空'],
+            ['2023.05', '商业首航', 'MU9191 上海虹桥 — 北京首都'],
+        ],
+    },
+}
+
+
+def _http_json(url, timeout=10, ua='CHYVirtualAirline/1.0 (https://chygroup.pythonanywhere.com)'):
+    import urllib.request
+    req = urllib.request.Request(url, headers={'User-Agent': ua, 'Accept': 'application/json'})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read(2 * 1024 * 1024)
+    import json as _json
+    return _json.loads(raw.decode('utf-8', 'replace'))
+
+
+def _aircraft_lookup(reg):
+    import json as _json
+    from urllib.parse import quote
+    db = get_db()
+    row = db.execute('SELECT payload,fetched_at FROM aircraft_cache WHERE reg=?', (reg,)).fetchone()
+    if row:
+        try:
+            age = (datetime.now() - datetime.strptime(row['fetched_at'], '%Y-%m-%d %H:%M:%S')).total_seconds()
+            if 0 <= age < 86400:
+                return _json.loads(row['payload'])
+        except Exception:
+            pass
+    known = _AIRCRAFT_KNOWN.get(reg) or {}
+    data = {
+        'reg': reg, 'airline': known.get('airline', ''), 'type': '', 'manufacturer': '',
+        'icao_type': '', 'mode_s': '', 'country': '', 'owner': '', 'photo': None,
+        'serial': known.get('serial', ''), 'delivery': known.get('delivery', ''),
+        'history': known.get('history', []), 'source': '', 'error': '',
+    }
+    got = bool(known)
+    try:
+        j = _http_json('https://api.adsbdb.com/v0/aircraft/' + quote(reg))
+        ac = (j.get('response') or {}).get('aircraft') or {}
+        if ac:
+            got = True
+            data['type'] = ac.get('type') or ''
+            data['icao_type'] = ac.get('icao_type') or ''
+            data['manufacturer'] = ac.get('manufacturer') or ''
+            data['mode_s'] = ac.get('mode_s') or ''
+            data['owner'] = ac.get('registered_owner') or ''
+            data['country'] = ac.get('registered_owner_country_name') or ''
+            data['source'] = 'ADS-B DB'
+    except Exception as e:
+        data['error'] = '实时机队数据暂时不可用'
+    try:
+        j = _http_json('https://api.planespotters.net/pub/photos/reg/' + quote(reg),
+                       ua='CHYVirtualAirline/1.0 (contact: chygroup@example.com)')
+        photos = j.get('photos') or []
+        if photos:
+            got = True
+            p = photos[0]
+            data['photo'] = {
+                'src': ((p.get('thumbnail_large') or {}).get('src') or (p.get('thumbnail') or {}).get('src') or ''),
+                'page': p.get('link') or '',
+                'photographer': p.get('photographer') or '',
+            }
+            data['source'] = (data['source'] + ' / Planespotters').strip(' /')
+    except Exception:
+        pass
+    if not got:
+        raise ValueError('没有找到这个注册号，或实时数据源暂时不可用')
+    data['fetched_at'] = now_str()
+    try:
+        db.execute('INSERT OR REPLACE INTO aircraft_cache(reg,payload,fetched_at) VALUES(?,?,?)',
+                   (reg, _json.dumps(data, ensure_ascii=False), data['fetched_at']))
+        db.commit()
+    except Exception:
+        pass
+    return data
+
+
+@app.route('/aircraft-reg')
+def aircraft_reg_page():
+    reg = (request.args.get('reg') or '').strip().upper()
+    parts = [
+        '<h2 class="pagetitle">机身档案</h2>',
+        '<p class="pagesub">输入飞机注册号，查航司、机型、所有人、Mode-S 与同机实拍；数据来自公开航空数据库。</p>',
+        '<div class="card"><form method="get" class="reg-hero">'
+        '<input class="searchinput" name="reg" value="%s" maxlength="10" placeholder="例如 B-919A / B-20C6 / B-6306" style="max-width:280px">'
+        '<button class="btn" type="submit">查询档案</button>'
+        '<a class="btn ghost" href="/aircraft">机型大全</a></form>'
+        '<div class="reg-examples"><span class="muted" style="font-size:12px">示例：</span>'
+        '<a class="chip" href="/aircraft-reg?reg=B-919A">B-919A</a>'
+        '<a class="chip" href="/aircraft-reg?reg=B-20C6">B-20C6</a>'
+        '<a class="chip" href="/aircraft-reg?reg=B-6306">B-6306</a></div>'
+        '<p class="muted" style="font-size:12px;margin-top:8px">优先查询 ADS-B 公开机队与 Planespotters 实拍；未列明项以公开数据为准，仅供模拟飞行参考。</p></div>'
+        % esc_html(reg)
+    ]
+    if reg:
+        if not re.fullmatch(r'[A-Z0-9-]{2,10}', reg):
+            parts.append('<div class="card"><p class="muted">注册号格式不正确，请输入 2–10 位字母数字（可含 -）。</p></div>')
+        else:
+            try:
+                d = _aircraft_lookup(reg)
+            except Exception as e:
+                parts.append('<div class="card"><p class="muted">%s</p></div>' % esc_html(str(e) or '查询失败'))
+            else:
+                facts = [
+                    ('注册号', d.get('reg')), ('机型', d.get('type')), ('制造商', d.get('manufacturer')),
+                    ('运营人 / 所有人', d.get('owner') or d.get('airline')), ('国家 / 地区', d.get('country')),
+                    ('ICAO 机型代码', d.get('icao_type')), ('Mode-S', d.get('mode_s')),
+                    ('序列号 / MSN', d.get('serial')), ('交付日期', d.get('delivery')),
+                ]
+                fhtml = ''.join('<div class="reg-fact"><span>%s</span><b>%s</b></div>' % (esc_html(a), esc_html(b or '—')) for a, b in facts)
+                photo = d.get('photo') or {}
+                phtml = ''
+                if photo.get('src'):
+                    phtml = ('<div class="card"><h3>同机实拍</h3><img class="reg-photo" src="%s" alt="%s" loading="lazy">'
+                             '<p class="muted" style="font-size:12px">摄影：%s · 来源 Planespotters.net'
+                             '%s</p></div>') % (
+                        esc_html(photo.get('src')), esc_html(reg),
+                        esc_html(photo.get('photographer') or '—'),
+                        (' · <a href="%s" target="_blank" rel="noopener">查看原图</a>' % esc_html(photo.get('page'))) if photo.get('page') else '')
+                else:
+                    phtml = '<div class="card"><p class="muted">暂无该机的公开实拍照片。</p></div>'
+                hist = d.get('history') or []
+                hhtml = ''.join('<p><b>%s</b> · %s　<span class="muted">%s</span></p>' % (esc_html(a), esc_html(b), esc_html(c)) for a, b, c in hist)
+                if hhtml:
+                    hhtml = '<div class="card"><h3>运营历史</h3>%s</div>' % hhtml
+                parts.append('<div class="card reg-result"><h3>%s <span class="muted" style="font-size:12px;font-weight:400">%s</span></h3>'
+                             '<div class="muted" style="font-size:12px">数据来源：%s</div>'
+                             '<div class="reg-grid">%s</div></div>' % (
+                                 esc_html(reg), esc_html(d.get('type') or '机身档案'), esc_html(d.get('source') or '公开数据'), fhtml))
+                parts.append(phtml)
+                parts.append(hhtml)
+                parts.append('<div class="card"><p class="muted" style="font-size:12px">机身档案为公开数据聚合查询，实时匹配结果与照片版权归原数据源及摄影师所有；本站仅作虚拟航司展示与模拟飞行参考。</p></div>')
+    return render(''.join(parts), '机身档案')
+
+
+# ==========================================================================
+# 拍机墙（航空摄影）
+# ==========================================================================
+def _spot_image_ext(data):
+    if data.startswith(b'\xff\xd8\xff'):
+        return '.jpg'
+    if data.startswith(b'\x89PNG\r\n\x1a\n'):
+        return '.png'
+    if len(data) > 12 and data[:4] == b'RIFF' and data[8:12] == b'WEBP':
+        return '.webp'
+    return None
+
+
+def _spotter_card(r, show_status=False):
+    img = url_for('uploads_get', filename=r['image'])
+    badge = ''
+    if show_status:
+        st = r['status'] or '待审核'
+        cls = 'ok' if st == '已通过' else ('wait' if st == '待审核' else 'no')
+        badge = '<span class="spot-badge %s">%s</span>' % (cls, esc_html(st))
+    title = esc_html(((r['airline'] or '') + ' ' + (r['aircraft'] or '')).strip() or '航空摄影')
+    meta = ' · '.join([x for x in [r['registration'], r['livery'], r['shot_date'], r['location']] if x])
+    photographer = r['photographer'] or r['username'] or '—'
+    return ('<div class="spot-card"><a href="%s"><img src="%s" alt="%s" loading="lazy"></a>'
+            '<div class="spot-body">%s<h4><a href="%s">%s</a></h4>'
+            '<div class="spot-meta">%s</div><div class="spot-meta">摄影：%s</div></div></div>'
+            % (url_for('spotter_photo_page', pid=r['id']), img, esc_html(title), badge,
+               url_for('spotter_photo_page', pid=r['id']), title, esc_html(meta), esc_html(photographer)))
+
+
+@app.route('/spotter', methods=['GET', 'POST'])
+def spotter_page():
+    db = get_db()
+    u = current_user()
+    if request.method == 'POST':
+        if not u:
+            flash('请先登录后再上传照片', 'warn')
+            return redirect(url_for('login'))
+        f = request.files.get('image')
+        airline = (request.form.get('airline') or '').strip()[:40]
+        aircraft = (request.form.get('aircraft') or '').strip()[:40]
+        registration = (request.form.get('registration') or '').strip().upper()[:20]
+        if not f or not f.filename:
+            flash('请选择照片文件', 'warn')
+            return redirect(url_for('spotter_page'))
+        if not airline or not aircraft or not registration:
+            flash('请填写航空公司、机型和注册号', 'warn')
+            return redirect(url_for('spotter_page'))
+        data = f.read()
+        if len(data) > 6 * 1024 * 1024:
+            flash('单张照片不能超过 6MB', 'warn')
+            return redirect(url_for('spotter_page'))
+        ext = _spot_image_ext(data)
+        if not ext:
+            flash('只支持 JPG / PNG / WebP 图片', 'warn')
+            return redirect(url_for('spotter_page'))
+        os.makedirs(UPLOAD_DIR, exist_ok=True)
+        name = 'spot_%d_%s%s' % (u['id'], secrets.token_hex(4), ext)
+        with open(os.path.join(UPLOAD_DIR, name), 'wb') as out:
+            out.write(data)
+        shot_date = (request.form.get('shot_date') or '').strip()
+        if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', shot_date):
+            shot_date = ''
+        photographer = (request.form.get('photographer') or '').strip()[:40] or (u['nickname'] or u['username'])
+        db.execute('INSERT INTO spotter_photos(user_id,airline,aircraft,registration,livery,shot_date,photographer,location,image,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                   (u['id'], airline, aircraft, registration, (request.form.get('livery') or '').strip()[:40],
+                    shot_date, photographer, (request.form.get('location') or '').strip()[:60], name, '待审核', now_str()))
+        db.commit()
+        flash('照片已提交，等待管理员审核后上墙', 'ok')
+        return redirect(url_for('spotter_page'))
+
+    rows = db.execute("SELECT s.*, u.username, u.nickname FROM spotter_photos s LEFT JOIN users u ON u.id=s.user_id WHERE s.status='已通过' ORDER BY s.id DESC LIMIT 90").fetchall()
+    mine = []
+    if u:
+        mine = db.execute('SELECT s.*, u.username, u.nickname FROM spotter_photos s LEFT JOIN users u ON u.id=s.user_id WHERE s.user_id=? ORDER BY s.id DESC LIMIT 12', (u['id'],)).fetchall()
+    pending = 0
+    if is_manager(u):
+        pending = db.execute("SELECT COUNT(*) c FROM spotter_photos WHERE status='待审核'").fetchone()['c']
+    parts = ['<h2 class="pagetitle">拍机墙</h2>',
+             '<p class="pagesub">把镜头下的飞机放上来：航空公司、机型、注册号、涂装、拍摄时间与地点，一张照片一条记录。</p>']
+    if is_manager(u):
+        parts.append('<div class="card"><p class="muted" style="font-size:13px">管理员：当前待审核 <b>%d</b> 张。<a class="btn small" href="/spotter/review">进入照片审核</a></p></div>' % pending)
+    if u:
+        parts.append(
+            '<div class="card spot-form"><h3>上传照片</h3>'
+            '<form method="post" enctype="multipart/form-data" autocomplete="off">'
+            '<label>选择照片（JPG / PNG / WebP，单张 ≤ 6MB）<input type="file" name="image" accept="image/jpeg,image/png,image/webp" required></label>'
+            '<div class="row2"><label>航空公司<input name="airline" required maxlength="40" placeholder="如 中国东方航空"></label>'
+            '<label>机型<input name="aircraft" required maxlength="40" placeholder="如 C919 / A320neo"></label></div>'
+            '<div class="row2"><label>注册号<input name="registration" required maxlength="20" placeholder="如 B-919A"></label>'
+            '<label>涂装<input name="livery" maxlength="40" placeholder="如 标准涂装 / 东航涂装"></label></div>'
+            '<div class="row2"><label>拍摄日期<input type="date" name="shot_date"></label>'
+            '<label>拍摄地点<input name="location" maxlength="60" placeholder="如 上海虹桥机场"></label></div>'
+            '<div class="row2"><label>拍摄者（选填）<input name="photographer" maxlength="40" value="%s"></label>'
+            '<label>上传后状态<span class="muted" style="font-size:12px">提交后进入审核，通过后公开展示</span></label></div>'
+            '<button class="btn" type="submit">提交到拍机墙</button>'
+            '<p class="muted" style="font-size:12px">请仅上传本人拍摄或有权使用的航空摄影/模拟飞行作品；不要上传涉密、侵权或他人作品。</p></form></div>'
+            % esc_html(u['nickname'] or u['username']))
+    else:
+        parts.append('<div class="card"><p class="muted">登录后可以上传自己的航空摄影作品。<a class="btn small" href="/login">登录</a> <a class="btn small ghost" href="/register">注册</a></p></div>')
+    if mine:
+        parts.append('<div class="card"><h3>我的上传</h3><div class="spot-grid">' +
+                     ''.join(_spotter_card(r, True) for r in mine) + '</div></div>')
+    parts.append('<div class="card"><h3>全部照片</h3>')
+    if rows:
+        parts.append('<div class="spot-grid">' + ''.join(_spotter_card(r) for r in rows) + '</div>')
+    else:
+        parts.append('<p class="muted">还没有通过审核的照片，来上传第一张吧。</p>')
+    parts.append('</div>')
+    return render(''.join(parts), '拍机墙')
+
+
+@app.route('/spotter/<int:pid>')
+def spotter_photo_page(pid):
+    db = get_db()
+    u = current_user()
+    r = db.execute('SELECT s.*, u.username, u.nickname FROM spotter_photos s LEFT JOIN users u ON u.id=s.user_id WHERE s.id=?', (pid,)).fetchone()
+    if not r:
+        flash('照片不存在', 'warn')
+        return redirect(url_for('spotter_page'))
+    allowed = (r['status'] == '已通过') or (u and (u['id'] == r['user_id'] or is_manager(u)))
+    if not allowed:
+        flash('这张照片还没有通过审核', 'warn')
+        return redirect(url_for('spotter_page'))
+    img = url_for('uploads_get', filename=r['image'])
+    st = r['status'] or '待审核'
+    cls = 'ok' if st == '已通过' else ('wait' if st == '待审核' else 'no')
+    meta = [
+        ('航空公司', r['airline']), ('机型', r['aircraft']), ('注册号', r['registration']),
+        ('涂装', r['livery']), ('拍摄日期', r['shot_date']), ('拍摄地点', r['location']),
+        ('拍摄者', r['photographer']), ('上传者', r['username'] or '—'), ('状态', st),
+    ]
+    facts = ''.join('<div class="reg-fact"><span>%s</span><b>%s</b></div>' % (esc_html(a), esc_html(b or '—')) for a, b in meta)
+    parts = ['<div class="spot-detail"><h2 class="pagetitle">照片详情</h2>'
+             '<div class="card"><img src="%s" alt="%s"></div>'
+             '<div class="card"><span class="spot-badge %s">%s</span>'
+             '<div class="reg-grid">%s</div>' % (img, esc_html(r['aircraft'] or '航空摄影'), cls, esc_html(st), facts)]
+    if r['review_note']:
+        parts.append('<p class="muted">审核备注：%s</p>' % esc_html(r['review_note']))
+    parts.append('</div>')
+    if u and (u['id'] == r['user_id'] or is_manager(u)):
+        parts.append('<form method="post" action="/spotter/%d/delete" onsubmit="return confirm(\'确定删除这张照片？\')" style="margin:10px 0"><button class="btn small danger" type="submit">删除这张照片</button></form>' % pid)
+    if is_manager(u) and r['status'] != '已通过':
+        parts.append('<div class="card"><h3>管理员审核</h3>'
+                     '<form method="post" action="/spotter/%d/review">'
+                     '<label>审核备注<input name="note" maxlength="120" placeholder="可选"></label>'
+                     '<button class="btn small" name="action" value="approve" type="submit">通过并上墙</button> '
+                     '<button class="btn small danger" name="action" value="reject" type="submit">不通过</button></form></div>' % pid)
+    parts.append('<p><a class="btn ghost" href="/spotter">← 返回拍机墙</a></p></div>')
+    return render(''.join(parts), '照片详情')
+
+
+@app.route('/spotter/<int:pid>/review', methods=['POST'])
+@login_required
+def spotter_review(pid):
+    u = current_user()
+    if not is_manager(u):
+        flash('需要管理员权限', 'warn')
+        return redirect(url_for('spotter_page'))
+    db = get_db()
+    r = db.execute('SELECT * FROM spotter_photos WHERE id=?', (pid,)).fetchone()
+    if not r:
+        flash('照片不存在', 'warn')
+        return redirect(url_for('spotter_review_page'))
+    action = request.form.get('action')
+    note = (request.form.get('note') or '').strip()[:200]
+    if action not in ('approve', 'reject'):
+        flash('请选择审核结果', 'warn')
+        return redirect(url_for('spotter_review_page'))
+    new = '已通过' if action == 'approve' else '未通过'
+    db.execute('UPDATE spotter_photos SET status=?, review_note=?, reviewed_by=?, reviewed_at=? WHERE id=?',
+               (new, note, u['id'], now_str(), pid))
+    db.commit()
+    if new == '已通过' and r['status'] != '已通过':
+        add_points(r['user_id'], 10, '拍机墙照片上墙')
+        db.commit()
+        notify(r['user_id'], '你的拍机墙照片已通过审核，已公开展示。', '/spotter/%d' % pid)
+    elif new == '未通过':
+        notify(r['user_id'], '你的拍机墙照片未通过审核' + ('：' + note if note else '，可修改后重新上传。'), '/spotter/%d' % pid)
+    db.commit()
+    flash('审核结果已保存：%s' % new, 'ok')
+    return redirect(url_for('spotter_review_page'))
+
+
+@app.route('/spotter/review')
+@login_required
+def spotter_review_page():
+    u = current_user()
+    if not is_manager(u):
+        flash('需要管理员权限', 'warn')
+        return redirect(url_for('spotter_page'))
+    db = get_db()
+    rows = db.execute("SELECT s.*, u.username, u.nickname FROM spotter_photos s LEFT JOIN users u ON u.id=s.user_id WHERE s.status='待审核' ORDER BY s.id ASC").fetchall()
+    parts = ['<h2 class="pagetitle">拍机墙 · 照片审核</h2>',
+             '<p class="pagesub">核对图片与登记信息是否一致；通过后照片才会出现在拍机墙。</p>']
+    if not rows:
+        parts.append('<div class="card"><p class="muted">没有待审核的照片。</p></div>')
+    for r in rows:
+        meta = ' ｜ '.join([x for x in [r['airline'], r['aircraft'], r['registration'], r['livery'], r['shot_date'], r['location'], r['photographer']] if x])
+        parts.append('<div class="spot-review"><img src="%s" alt="待审核照片" loading="lazy">'
+                     '<h3>#%d %s</h3><p class="muted" style="font-size:12.5px">%s</p>'
+                     '<form method="post" action="/spotter/%d/review">'
+                     '<label>审核备注<input name="note" maxlength="120" placeholder="不通过时建议写明原因"></label>'
+                     '<button class="btn small" name="action" value="approve" type="submit">通过并上墙</button> '
+                     '<button class="btn small danger" name="action" value="reject" type="submit">不通过</button> '
+                     '<a class="btn small ghost" href="/spotter/%d" target="_blank">查看详情</a></form></div>'
+                     % (url_for('uploads_get', filename=r['image']), r['id'], esc_html(r['aircraft'] or '航空摄影'), esc_html(meta), r['id'], r['id']))
+    parts.append('<p><a class="btn ghost" href="/spotter">← 返回拍机墙</a></p>')
+    return render(''.join(parts), '照片审核')
+
+
+@app.route('/spotter/<int:pid>/delete', methods=['POST'])
+@login_required
+def spotter_delete(pid):
+    u = current_user()
+    db = get_db()
+    r = db.execute('SELECT * FROM spotter_photos WHERE id=?', (pid,)).fetchone()
+    if not r:
+        flash('照片不存在', 'warn')
+        return redirect(url_for('spotter_page'))
+    if u['id'] != r['user_id'] and not is_manager(u):
+        flash('不能删除别人的照片', 'warn')
+        return redirect(url_for('spotter_photo_page', pid=pid))
+    fn = os.path.basename(r['image'] or '')
+    if fn:
+        try:
+            os.remove(os.path.join(UPLOAD_DIR, fn))
+        except Exception:
+            pass
+    db.execute('DELETE FROM spotter_photos WHERE id=?', (pid,))
+    db.commit()
+    flash('照片已删除', 'ok')
+    return redirect(url_for('spotter_page'))
+
+
+
+# ==========================================================================
+# 签派系统（Dispatch Release）
+# ==========================================================================
+DISPATCH_EXTRA_AIRPORTS = {
+    'WSSS': {'icao': 'WSSS', 'name': '新加坡樟宜国际机场', 'lat': 1.3644, 'lon': 103.9915, 'rwy': '02L/20R'},
+    'VTBS': {'icao': 'VTBS', 'name': '曼谷素万那普国际机场', 'lat': 13.6811, 'lon': 100.7473, 'rwy': '01L/19R'},
+    'RJAA': {'icao': 'RJAA', 'name': '东京成田国际机场', 'lat': 35.7647, 'lon': 140.3864, 'rwy': '16R/34L'},
+    'RKSI': {'icao': 'RKSI', 'name': '首尔仁川国际机场', 'lat': 37.4602, 'lon': 126.4407, 'rwy': '15R/33L'},
+    'OMDB': {'icao': 'OMDB', 'name': '迪拜国际机场', 'lat': 25.2528, 'lon': 55.3644, 'rwy': '12L/30R'},
+    'EGLL': {'icao': 'EGLL', 'name': '伦敦希思罗机场', 'lat': 51.4700, 'lon': -0.4543, 'rwy': '09L/27R'},
+    'YSSY': {'icao': 'YSSY', 'name': '悉尼金斯福德·史密斯机场', 'lat': -33.9399, 'lon': 151.1753, 'rwy': '16R/34L'},
+    'WMKK': {'icao': 'WMKK', 'name': '吉隆坡国际机场', 'lat': 2.7456, 'lon': 101.7099, 'rwy': '14L/32R'},
+    'EDDF': {'icao': 'EDDF', 'name': '法兰克福国际机场', 'lat': 50.0379, 'lon': 8.5622, 'rwy': '07C/25C'},
+    'LFPG': {'icao': 'LFPG', 'name': '巴黎夏尔·戴高乐机场', 'lat': 49.0097, 'lon': 2.5479, 'rwy': '09R/27L'},
+    'KJFK': {'icao': 'KJFK', 'name': '纽约肯尼迪国际机场', 'lat': 40.6413, 'lon': -73.7781, 'rwy': '04L/22R'},
+    'KLAX': {'icao': 'KLAX', 'name': '洛杉矶国际机场', 'lat': 33.9416, 'lon': -118.4085, 'rwy': '06L/24R'},
+    'YMML': {'icao': 'YMML', 'name': '墨尔本机场', 'lat': -37.6690, 'lon': 144.8410, 'rwy': '16/34'},
+    'NZAA': {'icao': 'NZAA', 'name': '奥克兰机场', 'lat': -37.0082, 'lon': 174.7850, 'rwy': '05R/23L'},
+}
+
+DISPATCH_AC = {
+    'C919': {'oew': 45700, 'seats': 164, 'speed': 450, 'burn': 2.2, 'taxi': 300},
+    'A320neo': {'oew': 42600, 'seats': 180, 'speed': 450, 'burn': 2.2, 'taxi': 300},
+    'A321neo': {'oew': 50100, 'seats': 220, 'speed': 450, 'burn': 2.6, 'taxi': 320},
+    'B737-800': {'oew': 41400, 'seats': 189, 'speed': 460, 'burn': 2.5, 'taxi': 300},
+    'A330-900': {'oew': 120000, 'seats': 287, 'speed': 470, 'burn': 5.5, 'taxi': 600},
+    'B777-300ER': {'oew': 168000, 'seats': 396, 'speed': 475, 'burn': 7.5, 'taxi': 800},
+    'B787-9': {'oew': 128000, 'seats': 290, 'speed': 470, 'burn': 5.8, 'taxi': 600},
+    'A350-900': {'oew': 142000, 'seats': 334, 'speed': 480, 'burn': 5.8, 'taxi': 650},
+}
+
+DISPATCH_ALTN = {
+    'ZBAA': 'ZBTJ', 'ZBAD': 'ZBTJ', 'ZSPD': 'ZSSS', 'ZGGG': 'ZGSZ', 'ZHHH': 'ZGHA',
+    'ZUUU': 'ZUTF', 'ZUTF': 'ZUUU', 'ZSAM': 'ZSQZ', 'ZUCK': 'ZUYB', 'ZPPP': 'ZPJH',
+    'ZLXY': 'ZBYN', 'ZSHC': 'ZSNJ', 'ZSNJ': 'ZSHC', 'ZWWW': 'ZWWW', 'ZLLL': 'ZLXY',
+    'WSSS': 'WMKK', 'VTBS': 'VTBD', 'RJAA': 'RJTT', 'RKSI': 'RKSS', 'OMDB': 'OMAA',
+    'EGLL': 'EGKK', 'YSSY': 'YMML', 'WMKK': 'WSSS', 'EDDF': 'EDDM', 'LFPG': 'LFPO',
+    'KJFK': 'KEWR', 'KLAX': 'KONT', 'YMML': 'YSSY', 'NZAA': 'NZWN',
+}
+
+DISPATCH_SB_MAP = {
+    'A20N': 'A320neo', 'A320': 'A320neo', 'A21N': 'A321neo', 'A321': 'A321neo',
+    'B738': 'B737-800', 'B737': 'B737-800', 'A339': 'A330-900', 'A330': 'A330-900',
+    'B77W': 'B777-300ER', 'B789': 'B787-9', 'A359': 'A350-900', 'C919': 'C919',
+}
+
+
+def _dispatch_airports():
+    out = {}
+    for a in CHY_AIRPORTS:
+        if a.get('lat') is not None and a.get('lon') is not None:
+            out[a['icao']] = {'icao': a['icao'], 'name': a.get('name') or a['icao'],
+                              'lat': a['lat'], 'lon': a['lon'], 'rwy': a.get('rwy') or '—'}
+    out.update(DISPATCH_EXTRA_AIRPORTS)
+    return out
+
+
+def _dispatch_haversine(lat1, lon1, lat2, lon2):
+    r = 6371.0088
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(min(1.0, math.sqrt(a)))
+
+
+def _dispatch_add_minutes(hm, mins):
+    try:
+        h, m = [int(x) for x in hm.split(':')[:2]]
+        total = (h * 60 + m + int(mins)) % 1440
+        return '%02d:%02d' % (total // 60, total % 60)
+    except Exception:
+        return ''
+
+
+def _dispatch_eet_text(mins):
+    try:
+        mins = int(mins)
+    except Exception:
+        return '—'
+    return '%dh %02dm' % (mins // 60, mins % 60) if mins >= 60 else '%dmin' % mins
+
+
+def _dispatch_sb_fetch(username):
+    import urllib.parse
+    username = (username or '').strip()
+    if not username:
+        raise ValueError('请输入 SimBrief 用户名或数字 ID')
+    key = 'userid' if username.isdigit() else 'username'
+    url = 'https://www.simbrief.com/api/xml.fetcher.php?%s=%s&json=1' % (key, urllib.parse.quote(username))
+    import urllib.error
+    try:
+        j = _http_json(url, timeout=15, ua='CHYVirtualAirline/1.0 (https://chygroup.pythonanywhere.com)')
+    except urllib.error.HTTPError as e:
+        try:
+            body = e.read().decode('utf-8', 'replace')
+            jj = json.loads(body)
+            msg = ((jj.get('fetch') or {}).get('status') or '')
+        except Exception:
+            msg = ''
+        low = msg.lower()
+        if 'unknown user' in low or 'no user' in low:
+            raise ValueError('SimBrief 没有这个账号，请检查用户名或数字 ID')
+        if 'no flight plan' in low:
+            raise ValueError('该 SimBrief 账号还没有生成过飞行计划')
+        raise ValueError(msg or ('SimBrief 返回 HTTP %s' % e.code))
+    except Exception:
+        raise ValueError('无法连接 SimBrief，请稍后重试')
+    fs = (j.get('fetch') or {}).get('status') or ''
+    if fs and 'success' not in str(fs).lower():
+        raise ValueError(str(fs))
+    origin = j.get('origin') or {}
+    destination = j.get('destination') or {}
+    if not origin or not destination:
+        raise ValueError('该 SimBrief 账号没有有效的飞行计划')
+    general = j.get('general') or {}
+    times = j.get('times') or {}
+    aircraft = j.get('aircraft') or {}
+    try:
+        dist = int(round(float(general.get('air_distance') or general.get('gc_distance') or 0)))
+    except Exception:
+        dist = 0
+    try:
+        eet = int(round(float(times.get('est_time_enroute') or 0) / 60.0))
+    except Exception:
+        eet = 0
+    try:
+        alt = int(float(general.get('initial_altitude') or 0))
+        fl = ('FL%d' % round(alt / 100.0)) if alt else ''
+    except Exception:
+        fl = ''
+    ic = (aircraft.get('icaocode') or '').upper()
+    ac_type = DISPATCH_SB_MAP.get(ic, '')
+    if not ac_type and (aircraft.get('name') or '') in DISPATCH_AC:
+        ac_type = aircraft.get('name')
+    route = (general.get('route') or '').strip()
+    if not route:
+        fixes = ((j.get('navlog') or {}).get('fix') or [])
+        if isinstance(fixes, dict):
+            fixes = [fixes]
+        idents = []
+        for f in fixes:
+            if isinstance(f, dict) and f.get('ident'):
+                idents.append(str(f.get('ident')))
+        route = ' '.join(idents[:30])
+    altn = ''
+    for k in ('alternate', 'altn'):
+        o = j.get(k)
+        if isinstance(o, dict) and o.get('icao_code'):
+            altn = o.get('icao_code')
+            break
+    return {
+        'dep': origin.get('icao_code') or '', 'des': destination.get('icao_code') or '',
+        'dist_nm': dist, 'eet_min': eet, 'fl': fl, 'route': route,
+        'reg': aircraft.get('reg') or '', 'ac_type': ac_type, 'altn': altn,
+    }
+
+
+@app.route('/dispatch/simbrief')
+@login_required
+def dispatch_simbrief():
+    u = (request.args.get('u') or '').strip()
+    if not u:
+        return jsonify(ok=False, message='请输入 SimBrief 用户名或数字 ID')
+    try:
+        data = _dispatch_sb_fetch(u)
+    except Exception as e:
+        return jsonify(ok=False, message=str(e) or 'SimBrief 同步失败')
+    return jsonify(ok=True, data=data)
+
+
+@app.route('/dispatch')
+@login_required
+def dispatch_page():
+    db = get_db()
+    u = current_user()
+    aps = _dispatch_airports()
+    aps_sorted = sorted(aps.values(), key=lambda x: x['icao'])
+    ap_opts = ''.join('<option value="%s">%s · %s</option>' % (a['icao'], esc_html(a['icao']), esc_html(a['name'])) for a in aps_sorted)
+    ac_opts = ''.join('<option value="%s"%s>%s</option>' % (k, ' selected' if k == 'A320neo' else '', esc_html(k)) for k in DISPATCH_AC)
+    today = datetime.now().strftime('%Y-%m-%d')
+    uname = u['nickname'] or u['username']
+    parts = []
+    parts.append('<h2 class="pagetitle">签派系统</h2>')
+    parts.append('<p class="pagesub">CHY 运行签派 · DISPATCH SYSTEM ｜ 输入航班与航路，生成带编号与电子核验码的签派放行单。</p>')
+    parts.append('<div class="dispatch-grid">')
+    parts.append('<form class="card dispatch-form" method="post" action="/dispatch/generate" id="dispatchForm">')
+    parts.append('<h3>航班与航路</h3>')
+    parts.append('<div class="row2"><label>航班号<input name="flight_no" id="flight_no" required maxlength="12" value="CHY101"></label>'
+                 '<label>执行日期（UTC）<input type="date" name="flight_date" id="flight_date" value="%s"></label></div>' % today)
+    parts.append('<div class="row2"><label>计划起飞 STD (UTC)<input name="std" id="std" value="08:00" pattern="\\d{2}:\\d{2}" placeholder="08:00"></label>'
+                 '<label>计划到达 STA (UTC，可留空自动计算)<input name="sta" id="sta" placeholder="自动"></label></div>')
+    parts.append('<div class="row2"><label>起飞机场<input name="dep" id="dep" list="apList" required maxlength="4" value="ZHHH" placeholder="ZHHH"></label>'
+                 '<label>目的地机场<input name="des" id="des" list="apList" required maxlength="4" value="ZBAA" placeholder="ZBAA"></label></div>')
+    parts.append('<div class="row2"><label>机型<select name="ac_type" id="ac_type">%s</select></label>'
+                 '<label>注册号<input name="reg" id="reg" maxlength="12" placeholder="如 B-1234"></label></div>' % ac_opts)
+    parts.append('<div class="row2"><label>巡航高度<input name="fl" id="fl" maxlength="8" value="FL350" placeholder="FL350"></label>'
+                 '<label>备降场<input name="altn" id="altn" list="apList" maxlength="4" placeholder="自动"></label></div>')
+    parts.append('<label>航路（可填写 ATC 航路，或使用 SimBrief 同步）<input name="route" id="route" maxlength="300" value="DCT" placeholder="DCT 直飞或 ATC 航路"></label>')
+    parts.append('<div class="row3"><label>SID<input name="sid" id="sid" maxlength="20" placeholder="—"></label>'
+                 '<label>STAR<input name="star" id="star" maxlength="20" placeholder="—"></label>'
+                 '<label>进近程序<input name="apch" id="apch" maxlength="20" placeholder="—"></label></div>')
+    parts.append('<datalist id="apList">%s</datalist>' % ap_opts)
+    parts.append('<div class="card" style="margin:12px 0;box-shadow:none"><h3>SimBrief 同步</h3>'
+                 '<div class="row2"><label>SimBrief 用户名 / 数字 ID<input id="sbUser" placeholder="你的 SimBrief 用户名或 ID"></label>'
+                 '<label>&nbsp;<button class="btn" type="button" id="sbBtn" style="width:100%">从 SimBrief 获取</button></label></div>'
+                 '<p class="muted" id="sbStatus" style="font-size:12px">自动拉取最新 OFP 的起降机场、机型和航路；需要在 simbrief.com 已有飞行计划。</p>'
+                 '<input type="hidden" name="source" id="source" value="内置估算"></div>')
+    parts.append('<h3>航司抬头（只影响放行单）</h3>')
+    parts.append('<div class="row2"><label>中文名称<input name="profile_cn" id="profile_cn" maxlength="60" value="CHY国际航空集团"></label>'
+                 '<label>英文名称<input name="profile_en" id="profile_en" maxlength="80" value="CHY International Airlines Group"></label></div>')
+    parts.append('<div class="row3"><label>IATA 二字码<input name="profile_iata" id="profile_iata" maxlength="4" value="CHY"></label>'
+                 '<label>ICAO 三字码<input name="profile_icao" id="profile_icao" maxlength="4" value="CHY"></label>'
+                 '<label>无线电呼号<input name="callsign" id="callsign" maxlength="20" value="CHY"></label></div>')
+    parts.append('<div class="row3"><label>航班号前缀<input name="flight_prefix" id="flight_prefix" maxlength="8" value="CHY"></label>'
+                 '<label>签派员署名<input name="dispatcher" id="dispatcher" maxlength="30" value="CHY OPS"></label>'
+                 '<label>机长姓名<input name="captain" id="captain" maxlength="30" value="%s"></label></div>' % esc_html(uname))
+    parts.append('<h3>机长签名（可选）</h3>'
+                 '<canvas id="sigPad" width="480" height="110" style="width:100%;max-width:480px;height:110px;border:1px dashed var(--border);border-radius:12px;background:var(--surface);touch-action:none"></canvas>'
+                 '<input type="hidden" name="sig" id="sigData">'
+                 '<p><button class="btn small ghost" type="button" id="sigClear">清除签名</button></p>')
+    parts.append('<div style="margin-top:12px"><button class="btn" type="submit">生成签派放行单</button> '
+                 '<span class="muted" style="font-size:12px">生成后保存到「我的放行单」，可打印/存为 PDF、下载 TXT</span></div>')
+    parts.append('</form>')
+    # right column
+    parts.append('<div><div class="card dispatch-preview"><h3>放行单条目</h3>'
+                 '<p class="muted" style="font-size:12.5px">放行单包含 10 个维度：放行概要、航路与飞行计划、燃油计划、重量与载量、起降机场、气象与通告、航空器状态、特殊运行、通信导航、签名与核验。</p>'
+                 '<p class="muted" style="font-size:12px">油量、重量、航时按简化性能模型估算，仅用于模拟飞行；真实运行请以官方资料为准。</p></div>')
+    rels = db.execute('SELECT id,release_no,flight_no,dep,des,ac_type,created_at FROM dispatch_releases WHERE user_id=? ORDER BY id DESC LIMIT 12', (u['id'],)).fetchall()
+    parts.append('<div class="card"><h3>我的放行单</h3>')
+    if rels:
+        parts.append('<table class="tbl"><thead><tr><th>放行单号</th><th>航班</th><th>航段</th><th>时间</th></tr></thead><tbody>')
+        for r in rels:
+            parts.append('<tr><td><a href="/dispatch/release/%d">%s</a></td><td>%s</td><td>%s → %s</td><td>%s</td></tr>'
+                         % (r['id'], esc_html(r['release_no']), esc_html(r['flight_no'] or ''), esc_html(r['dep'] or ''), esc_html(r['des'] or ''), esc_html((r['created_at'] or '')[:16])))
+        parts.append('</tbody></table>')
+    else:
+        parts.append('<p class="muted">还没有放行单。</p>')
+    parts.append('<p class="muted" style="font-size:12px">SimBrief 同步只拉取公开 OFP 数据；自定义航司抬头保存在本机浏览器。</p></div></div>')
+    parts.append('</div>')
+    # JS
+    parts.append(r'''<script>
+(function(){
+  var $=function(id){return document.getElementById(id);};
+  var sb=$('sbBtn');
+  if(sb){
+    sb.addEventListener('click', function(){
+      var v=($('sbUser').value||'').trim();
+      var st=$('sbStatus');
+      if(!v){ st.textContent='请输入 SimBrief 用户名或数字 ID'; return; }
+      st.textContent='正在从 SimBrief 获取…';
+      fetch('/dispatch/simbrief?u='+encodeURIComponent(v), {cache:'no-store'})
+        .then(function(r){return r.json();})
+        .then(function(j){
+          if(!j.ok){ st.textContent='同步失败：'+(j.message||'未知错误'); return; }
+          var d=j.data||{};
+          function setv(id,val){ var el=$(id); if(el && val!==undefined && val!==null && val!=='') el.value=val; }
+          setv('dep',d.dep); setv('des',d.des); setv('ac_type',d.ac_type); setv('reg',d.reg);
+          setv('fl',d.fl); setv('route',d.route); setv('altn',d.altn);
+          if(d.altn){ $('altn').value=d.altn; }
+          $('source').value='SimBrief';
+          st.textContent='已同步 SimBrief'+(d.dist_nm?(' · 航距约 '+d.dist_nm+' NM'):'')+(d.eet_min?(' · 预计 '+Math.round(d.eet_min/60)+' 小时'):'');
+        })
+        .catch(function(e){ st.textContent='同步失败：'+e.message; });
+    });
+  }
+  var pf=['profile_cn','profile_en','profile_iata','profile_icao','callsign','flight_prefix','dispatcher'];
+  try{
+    var o=JSON.parse(localStorage.getItem('chy_dispatch_profile')||'null');
+    if(o){ pf.forEach(function(k){ var el=$(k); if(el && o[k]!==undefined) el.value=o[k]; }); }
+  }catch(e){}
+  function savePf(){ var o={}; pf.forEach(function(k){ var el=$(k); if(el) o[k]=el.value; }); try{ localStorage.setItem('chy_dispatch_profile',JSON.stringify(o)); }catch(e){} }
+  pf.forEach(function(k){ var el=$(k); if(el) el.addEventListener('input',savePf); });
+
+  var cv=$('sigPad');
+  if(cv){
+    var ctx=cv.getContext('2d'); var drawing=false, dirty=false, last=null;
+    ctx.strokeStyle='#15233d'; ctx.lineWidth=2.4; ctx.lineCap='round'; ctx.lineJoin='round';
+    function pos(e){
+      var r=cv.getBoundingClientRect();
+      var t=(e.touches&&e.touches[0])||e;
+      return {x:(t.clientX-r.left)*cv.width/r.width, y:(t.clientY-r.top)*cv.height/r.height};
+    }
+    function down(e){ e.preventDefault(); drawing=true; dirty=true; last=pos(e); ctx.beginPath(); ctx.moveTo(last.x,last.y); ctx.lineTo(last.x,last.y); ctx.stroke(); }
+    function move(e){ if(!drawing) return; e.preventDefault(); var p=pos(e); ctx.beginPath(); ctx.moveTo(last.x,last.y); ctx.lineTo(p.x,p.y); ctx.stroke(); last=p; }
+    function up(){ drawing=false; }
+    cv.addEventListener('pointerdown',down);
+    cv.addEventListener('pointermove',move);
+    window.addEventListener('pointerup',up);
+    cv.addEventListener('pointercancel',up);
+    var sc=$('sigClear');
+    if(sc){ sc.addEventListener('click', function(){ ctx.clearRect(0,0,cv.width,cv.height); dirty=false; $('sigData').value=''; }); }
+    var form=$('dispatchForm');
+    if(form){ form.addEventListener('submit', function(){ $('sigData').value=dirty?cv.toDataURL('image/png'):''; }); }
+  }
+})();
+</script>''')
+    return render(''.join(parts), '签派系统')
+
+
+@app.route('/dispatch/generate', methods=['POST'])
+@login_required
+def dispatch_generate():
+    db = get_db()
+    u = current_user()
+    form = request.form
+    aps = _dispatch_airports()
+    try:
+        flight_no = (form.get('flight_no') or '').strip().upper()[:12]
+        if not flight_no:
+            raise ValueError('请填写航班号')
+        dep = (form.get('dep') or '').strip().upper()
+        des = (form.get('des') or '').strip().upper()
+        if dep not in aps:
+            raise ValueError('起飞机场未收录：%s' % (dep or '空'))
+        if des not in aps:
+            raise ValueError('目的地机场未收录：%s' % (des or '空'))
+        if dep == des:
+            raise ValueError('起降机场不能相同')
+        ac_type = (form.get('ac_type') or '').strip()
+        if ac_type not in DISPATCH_AC:
+            raise ValueError('请选择可用机型')
+        ac = DISPATCH_AC[ac_type]
+        flight_date = (form.get('flight_date') or '').strip()
+        try:
+            datetime.strptime(flight_date, '%Y-%m-%d')
+        except Exception:
+            raise ValueError('请填写有效的执行日期')
+        std = (form.get('std') or '08:00').strip()
+        if not re.fullmatch(r'\d{2}:\d{2}', std):
+            raise ValueError('STD 请使用 HH:MM 格式（UTC）')
+        fl = (form.get('fl') or 'FL350').strip().upper().replace(' ', '')
+        if fl.isdigit():
+            fl = 'FL' + fl
+        if not fl.startswith('FL'):
+            fl = 'FL350'
+        route = (form.get('route') or 'DCT').strip()[:300] or 'DCT'
+        altn = (form.get('altn') or '').strip().upper() or DISPATCH_ALTN.get(des, '—')
+        reg = (form.get('reg') or '').strip().upper()[:12] or '—'
+        sid = (form.get('sid') or '').strip().upper()[:20] or '—'
+        star = (form.get('star') or '').strip().upper()[:20] or '—'
+        apch = (form.get('apch') or '').strip().upper()[:20] or '—'
+        a, b = aps[dep], aps[des]
+        km = _dispatch_haversine(a['lat'], a['lon'], b['lat'], b['lon'])
+        dist = max(1, int(round(km * 1.07 / 1.852)))
+        eet = max(10, int(round(dist / ac['speed'] * 60 + 15)))
+        taxi = int(ac['taxi'])
+        trip = int(round(dist * ac['burn']))
+        cont = int(round(trip * 0.05))
+        altn_fuel = int(round(ac['burn'] * ac['speed'] / 60 * 30))
+        res = int(round(ac['burn'] * ac['speed'] / 60 * 30))
+        ramp = taxi + trip + cont + altn_fuel + res
+        pax = int(round(ac['seats'] * 0.8))
+        cargo = 1000
+        tow = int(round(ac['oew'] + pax * 85 + cargo + ramp))
+        sta = (form.get('sta') or '').strip()
+        if not re.fullmatch(r'\d{2}:\d{2}', sta):
+            sta = _dispatch_add_minutes(std, eet) if std else ''
+        profile = {
+            'cn': (form.get('profile_cn') or '').strip()[:60] or 'CHY国际航空集团',
+            'en': (form.get('profile_en') or '').strip()[:80] or 'CHY International Airlines Group',
+            'iata': (form.get('profile_iata') or '').strip()[:4] or 'CHY',
+            'icao': (form.get('profile_icao') or '').strip()[:4] or 'CHY',
+            'callsign': (form.get('callsign') or '').strip()[:20] or 'CHY',
+            'prefix': (form.get('flight_prefix') or '').strip()[:8] or 'CHY',
+            'dispatcher': (form.get('dispatcher') or '').strip()[:30] or 'CHY OPS',
+        }
+        captain = (form.get('captain') or '').strip()[:30] or (u['nickname'] or u['username'])
+        sig = form.get('sig') or ''
+        if not (sig.startswith('data:image/png;base64,') and len(sig) < 400000):
+            sig = ''
+        source = (form.get('source') or '').strip()[:20] or '内置估算'
+        if source != 'SimBrief':
+            source = '内置估算'
+        release_no = ''
+        for _ in range(50):
+            rn = 'CHYDR-%s-%04d' % (flight_date.replace('-', ''), random.randint(0, 9999))
+            if not db.execute('SELECT 1 FROM dispatch_releases WHERE release_no=?', (rn,)).fetchone():
+                release_no = rn
+                break
+        if not release_no:
+            raise ValueError('生成放行单编号失败，请重试')
+        token = secrets.token_urlsafe(12)
+        data = {
+            'user_id': u['id'], 'release_no': release_no, 'token': token, 'flight_no': flight_no,
+            'flight_date': flight_date, 'std': std, 'sta': sta, 'dep': dep, 'des': des,
+            'ac_type': ac_type, 'reg': reg, 'fl': fl, 'altn': altn, 'route': route,
+            'sid': sid, 'star': star, 'apch': apch, 'dist_nm': dist, 'eet_min': eet,
+            'fuel_taxi': taxi, 'fuel_trip': trip, 'fuel_cont': cont, 'fuel_altn': altn_fuel,
+            'fuel_res': res, 'fuel_ramp': ramp, 'tow_kg': tow, 'pax': pax, 'cargo': cargo,
+            'captain': captain, 'captain_sig': sig, 'source': source,
+            'profile_json': json.dumps(profile, ensure_ascii=False), 'created_at': now_str(),
+        }
+        cols = ','.join(data.keys())
+        qs = ','.join(['?'] * len(data))
+        db.execute('INSERT INTO dispatch_releases(%s) VALUES(%s)' % (cols, qs), tuple(data.values()))
+        db.commit()
+    except ValueError as e:
+        flash(str(e), 'warn')
+        return redirect(url_for('dispatch_page'))
+    except Exception:
+        flash('生成放行单失败，请检查输入后重试', 'warn')
+        return redirect(url_for('dispatch_page'))
+    flash('签派放行单已生成', 'ok')
+    return redirect(url_for('dispatch_release_page', rid=db.execute('SELECT id FROM dispatch_releases WHERE release_no=?', (release_no,)).fetchone()['id']))
+
+
+def _dispatch_get(rid, token=None):
+    db = get_db()
+    if token:
+        row = db.execute('SELECT * FROM dispatch_releases WHERE token=?', (token,)).fetchone()
+    else:
+        row = db.execute('SELECT * FROM dispatch_releases WHERE id=?', (rid,)).fetchone()
+    if not row:
+        return None
+    if token is None:
+        u = current_user()
+        if not u or (u['id'] != row['user_id'] and not is_manager(u)):
+            return None
+    return row
+
+
+def _dispatch_sheet(row, public=False):
+    import json as _json
+    from urllib.parse import quote
+    profile = {}
+    try:
+        profile = _json.loads(row['profile_json'] or '{}')
+    except Exception:
+        pass
+    if not isinstance(profile, dict):
+        profile = {}
+    share_url = (request.url_root or '').rstrip('/') + url_for('dispatch_share', token=row['token'])
+    qr = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' + quote(share_url, safe='')
+    def kv(a, b):
+        return '<tr><td>%s</td><td>%s</td></tr>' % (esc_html(a), esc_html(b if b not in (None, '') else '—'))
+    sig = row['captain_sig'] or ''
+    sig_html = ('<img src="%s" alt="机长签名">' % esc_html(sig)) if sig.startswith('data:image/png;base64,') else '<small>未签名</small>'
+    profile_cn = profile.get('cn') or 'CHY国际航空集团'
+    profile_en = profile.get('en') or 'CHY International Airlines Group'
+    callsign = profile.get('callsign') or 'CHY'
+    dispatcher = profile.get('dispatcher') or 'CHY OPS'
+    parts = ['<div class="dr-sheet">',
+             '<div class="dr-top"><div><div class="dr-brand">%s</div><div class="dr-sub">%s ｜ IATA %s · ICAO %s · 呼号 %s</div></div>'
+             '<div class="dr-no">DISPATCH RELEASE<br><b>%s</b><br>%s</div></div>'
+             % (esc_html(profile_cn), esc_html(profile_en), esc_html(profile.get('iata') or '—'), esc_html(profile.get('icao') or '—'),
+                esc_html(callsign), esc_html(row['release_no']), esc_html(row['flight_date'] or '')),
+             '<div class="dr-title">签派放行单 · DISPATCH RELEASE</div>',
+             '<div class="dr-route"><div><div class="dr-code">%s</div><div class="dr-sub">%s</div></div>'
+             '<div class="dr-arrow">→</div><div><div class="dr-code">%s</div><div class="dr-sub">%s</div></div>'
+             '<div style="text-align:right"><b>%s</b><br><span class="dr-sub">%s NM · %s</span></div></div>'
+             % (esc_html(row['dep'] or ''), esc_html((_dispatch_airports().get(row['dep'] or '') or {}).get('name') or ''),
+                esc_html(row['des'] or ''), esc_html((_dispatch_airports().get(row['des'] or '') or {}).get('name') or ''),
+                esc_html(row['ac_type'] or ''), esc_html(str(row['dist_nm'])), esc_html(_dispatch_eet_text(row['eet_min']))),
+             '<div class="dr-cols">']
+    # left column
+    parts.append('<div class="dr-block"><h4>01 放行概要 · RELEASE SUMMARY</h4><table>'
+                 + kv('航班号', row['flight_no']) + kv('执行日期', row['flight_date']) + kv('STD / STA', '%s / %s' % (row['std'], row['sta']))
+                 + kv('航班号前缀', (profile.get('prefix') or 'CHY')) + kv('数据来源', row['source']) + '</table></div>')
+    parts.append('<div class="dr-block"><h4>02 航路与飞行计划 · ROUTE & OFP</h4><table>'
+                 + kv('航路', row['route']) + kv('巡航高度', row['fl']) + kv('SID / STAR', '%s / %s' % (row['sid'], row['star']))
+                 + kv('进近', row['apch']) + kv('航距 / 航时', '%s NM / %s' % (row['dist_nm'], _dispatch_eet_text(row['eet_min']))) + '</table></div>')
+    parts.append('<div class="dr-block"><h4>03 燃油计划 · FUEL PLAN</h4><table>'
+                 + kv('滑行燃油', '%s kg' % row['fuel_taxi']) + kv('航路燃油', '%s kg' % row['fuel_trip'])
+                 + kv('机动燃油', '%s kg' % row['fuel_cont']) + kv('备降燃油', '%s kg' % row['fuel_altn'])
+                 + kv('最后储备', '%s kg' % row['fuel_res']) + kv('起飞油量', '%s kg' % row['fuel_ramp']) + '</table></div>')
+    parts.append('<div class="dr-block"><h4>04 重量与载量 · WEIGHT</h4><table>'
+                 + kv('起飞重量 TOW', '%s t' % ('%.1f' % (int(row['tow_kg'] or 0) / 1000.0)))
+                 + kv('旅客 / 货邮', '%s 人 / %s kg' % (row['pax'], row['cargo'])) + '</table></div>')
+    parts.append('<div class="dr-block"><h4>05 起降机场 · AIRPORTS</h4><table>'
+                 + kv('起飞', '%s %s' % (row['dep'], (_dispatch_airports().get(row['dep'] or '') or {}).get('name') or ''))
+                 + kv('目的地', '%s %s' % (row['des'], (_dispatch_airports().get(row['des'] or '') or {}).get('name') or ''))
+                 + kv('备降场', row['altn']) + kv('注册号', row['reg']) + '</table></div>')
+    parts.append('</div>')
+    # right column
+    parts.append('<div class="dr-cols">')
+    parts.append('<div class="dr-block"><h4>06 气象与通告 · MET / NOTAM</h4><table>'
+                 + kv('METAR / TAF', '以签派实时资料为准') + kv('NOTAM', '以 AIS 实时资料为准') + '</table></div>')
+    parts.append('<div class="dr-block"><h4>07 航空器状态 · SERVICEABILITY</h4><table>'
+                 + kv('机型 / 注册号', '%s / %s' % (row['ac_type'], row['reg'])) + kv('可用状态', '放行时确认') + '</table></div>')
+    parts.append('<div class="dr-block"><h4>08 特殊运行 · SPECIAL OPS</h4><table>'
+                 + kv('特殊运行', '—') + '</table></div>')
+    parts.append('<div class="dr-block"><h4>09 通信导航 · CNS</h4><table>'
+                 + kv('通信', '按运行规范') + kv('导航', '按运行规范') + '</table></div>')
+    parts.append('<div class="dr-block"><h4>10 签名与核验 · SIGNATURE</h4><table>'
+                 + kv('机长', row['captain']) + kv('签派员', dispatcher) + '</table>'
+                 + '<div class="dr-sig"><div><small>机长签名 CAPTAIN SIGNATURE</small>' + sig_html + '</div>'
+                 + '<div class="dr-qr"><img src="%s" alt="电子核验二维码"><br><small>扫码核对放行单</small></div></div></div>' % esc_html(qr))
+    parts.append('</div>')
+    parts.append('<div class="dr-foot">电子核验链接：<a href="%s">%s</a><br>'
+                 '本放行单由 CHY 虚拟航司签派系统生成，油量、重量、航时和机型性能为简化模型估算，仅用于模拟飞行与运行演练，不可用于真实飞行。'
+                 '放行单编号 %s ｜ 签派说明：%s</div></div>'
+                 % (esc_html(share_url), esc_html(share_url), esc_html(row['release_no']), esc_html(dispatcher)))
+    # buttons and nav
+    btns = ['<div class="no-print" style="max-width:900px;margin:14px auto 0;display:flex;gap:8px;flex-wrap:wrap">',
+            '<button class="btn" type="button" onclick="window.print()">打印 / 存为 PDF</button>']
+    if not public:
+        btns.append('<a class="btn ghost" href="/dispatch/release/%d/txt">下载 TXT</a>' % row['id'])
+        btns.append('<a class="btn ghost" href="/dispatch">← 返回签派系统</a>')
+        btns.append('<form method="post" action="/dispatch/release/%d/delete" style="display:inline" onsubmit="return confirm(\'确定删除这份放行单？\')"><button class="btn small danger" type="submit">删除</button></form>' % row['id'])
+    else:
+        btns.append('<a class="btn ghost" href="/">回首页</a>')
+    btns.append('</div>')
+    return ''.join(parts) + ''.join(btns)
+
+
+@app.route('/dispatch/release/<int:rid>')
+@login_required
+def dispatch_release_page(rid):
+    row = _dispatch_get(rid)
+    if not row:
+        flash('放行单不存在或无权查看', 'warn')
+        return redirect(url_for('dispatch_page'))
+    return render(_dispatch_sheet(row), '放行单 ' + (row['release_no'] or ''))
+
+
+@app.route('/dispatch/share/<token>')
+def dispatch_share(token):
+    row = _dispatch_get(0, token=token)
+    if not row:
+        flash('放行单链接无效', 'warn')
+        return redirect(url_for('home'))
+    return render(_dispatch_sheet(row, public=True), '放行单核验')
+
+
+def _dispatch_txt(row):
+    import json as _json
+    try:
+        profile = _json.loads(row['profile_json'] or '{}') or {}
+    except Exception:
+        profile = {}
+    lines = [
+        '签派放行单 / DISPATCH RELEASE',
+        '=' * 48,
+        '放行单号: %s' % (row['release_no'] or ''),
+        '航班号: %s   日期: %s   STD/STA: %s / %s' % (row['flight_no'] or '', row['flight_date'] or '', row['std'] or '', row['sta'] or ''),
+        '航段: %s -> %s' % (row['dep'] or '', row['des'] or ''),
+        '机型/注册号: %s / %s' % (row['ac_type'] or '', row['reg'] or ''),
+        '巡航高度: %s' % (row['fl'] or ''),
+        '航路: %s' % (row['route'] or ''),
+        'SID/STAR/APCH: %s / %s / %s' % (row['sid'] or '—', row['star'] or '—', row['apch'] or '—'),
+        '航距/航时: %s NM / %s' % (row['dist_nm'], _dispatch_eet_text(row['eet_min'])),
+        '备降场: %s' % (row['altn'] or ''),
+        '--- 燃油 ---',
+        '滑行 %s kg / 航路 %s kg / 机动 %s kg / 备降 %s kg / 储备 %s kg' % (row['fuel_taxi'], row['fuel_trip'], row['fuel_cont'], row['fuel_altn'], row['fuel_res']),
+        '起飞油量: %s kg' % row['fuel_ramp'],
+        '--- 重量 ---',
+        '起飞重量: %s t / 旅客 %s 人 / 货邮 %s kg' % ('%.1f' % (int(row['tow_kg'] or 0) / 1000.0), row['pax'], row['cargo']),
+        '机长: %s   签派员: %s' % (row['captain'] or '', (profile or {}).get('dispatcher') or 'CHY OPS'),
+        '数据来源: %s' % (row['source'] or ''),
+        '核验链接: %s/dispatch/share/%s' % ((request.url_root or '').rstrip('/'), row['token']),
+        '本放行单由 CHY 虚拟航司签派系统生成，仅供模拟飞行。',
+    ]
+    return '\n'.join(lines)
+
+
+@app.route('/dispatch/release/<int:rid>/txt')
+@login_required
+def dispatch_txt(rid):
+    row = _dispatch_get(rid)
+    if not row:
+        flash('放行单不存在或无权查看', 'warn')
+        return redirect(url_for('dispatch_page'))
+    resp = Response(_dispatch_txt(row), mimetype='text/plain; charset=utf-8')
+    resp.headers['Content-Disposition'] = 'attachment; filename=%s.txt' % (row['release_no'] or 'dispatch')
+    return resp
+
+
+@app.route('/dispatch/release/<int:rid>/delete', methods=['POST'])
+@login_required
+def dispatch_delete(rid):
+    u = current_user()
+    db = get_db()
+    row = db.execute('SELECT * FROM dispatch_releases WHERE id=?', (rid,)).fetchone()
+    if not row:
+        flash('放行单不存在', 'warn')
+    elif u['id'] != row['user_id'] and not is_manager(u):
+        flash('不能删除别人的放行单', 'warn')
+    else:
+        db.execute('DELETE FROM dispatch_releases WHERE id=?', (rid,))
+        db.commit()
+        flash('放行单已删除', 'ok')
+    return redirect(url_for('dispatch_page'))
+
+
 @app.route('/sitemap')
 def sitemap_page():
     groups = [
@@ -8134,7 +9248,7 @@ def sitemap_page():
                     ('/points', '积分明细'), ('/ranking', '排行榜'), ('/badges', '成就徽章'), ('/activity', '我的动态'),
                     ('/apply', '晋升申请'), ('/security', '验证信息'), ('/exam', '晋升考试'), ('/exams', '考核中心'), ('/atc-exam', '管制考试'), ('/atc', '管制席位'), ('/shop', '积分商城'), ('/certificate', '飞行证书'),
                     ('/favorites', '我的收藏'), ('/following', '我的关注'), ('/profile/export', '导出个人数据')]),
-        ('飞行工具', [('/flightplan', '飞行计划'), ('/fuelcalc', '燃油计算'), ('/windcalc', '风分量'), ('/units', '单位换算'),
+        ('飞行工具', [('/dispatch', '签派系统'), ('/aircraft-reg', '机身档案'), ('/spotter', '拍机墙'), ('/flightplan', '飞行计划'), ('/fuelcalc', '燃油计算'), ('/windcalc', '风分量'), ('/units', '单位换算'),
                    ('/worldclock', '世界时钟'), ('/boardingpass', '电子登机牌'), ('/weather', '基地天气'), ('/randomroute', '随机航线'),
                    ('/topdescent', '下降顶点'), ('/densityalt', '密度高度'), ('/compare', '机型对比'), ('/metardec', 'METAR 解码'),
                    ('/eta', '预达时间'), ('/topclimb', '爬升顶点'), ('/phrases', '陆空通话'), ('/quiz', '知识问答'),
@@ -9547,6 +10661,30 @@ FEATURE_HELP.append(('十三、考核中心（C 级 / B 级）', [
 ]))
 
 
+FEATURE_HELP.append(('十四、机身档案（注册号查询）', [
+    ('机身档案', '访问 /aircraft-reg 或「更多功能 → 运行与航空摄影」。输入飞机注册号（如 B-919A / B-20C6 / B-6306）查询航司、机型、制造商、Mode-S、所有人/国家与同机实拍；数据来自 ADS-B DB 与 Planespotters，缓存 24 小时。'),
+    ('与机型大全的区别', '/aircraft 是机型参数大全；/aircraft-reg 是按具体注册号查某一架飞机。'),
+]))
+
+FEATURE_HELP.append(('十五、拍机墙（航空摄影）', [
+    ('拍机墙', '访问 /spotter。上传 JPG / PNG / WebP 照片（单张 ≤ 6MB），填写航空公司、机型、注册号、涂装、拍摄日期、拍摄地点与拍摄者；提交后进入待审核。'),
+    ('审核与积分', '管理员在 /spotter/review 逐张审核；通过后公开展示、给上传者 +10 积分并发送通知，不通过会记录原因。'),
+    ('我的上传', '登录后「我的上传」显示所有状态；本人或管理员可删除。待审核/未通过的照片只有本人和管理员可看。'),
+]))
+
+FEATURE_HELP.append(('十六、签派系统（DISPATCH SYSTEM）', [
+    ('签派放行单', '访问 /dispatch（需登录）。填写航班号、执行日期、STD/STA、起降机场、机型、注册号、巡航高度、备降场、航路与 SID/STAR/APCH，生成带唯一编号的签派放行单；包含航距、航时、燃油、重量与起飞重量估算。'),
+    ('SimBrief 同步', '在表单填入 SimBrief 用户名或数字 ID，点「从 SimBrief 获取」，从 /dispatch/simbrief 拉取最新 OFP，自动填入起降机场、机型、注册号、高度、航路与备降场。'),
+    ('自定义航司抬头', '中文/英文名称、IATA 二字码、ICAO 三字码、无线电呼号、航班号前缀、签派员署名都可修改；保存在本机浏览器，只影响放行单，不改变站点品牌。'),
+    ('签名、核验与归档', '机长可在画布上手写签名；每份放行单带二维码和公开核验链接 /dispatch/share/<token>；保存到「我的放行单」，可打印/存为 PDF、下载 TXT、删除。'),
+    ('说明', '航距、航时、燃油、重量与 TOW 使用简化模型估算，仅用于模拟飞行与运行演练，不可用于真实飞行。'),
+]))
+
+FEATURE_HELP.append(('十七、运行动态展示', [
+    ('CAAC 安全飞行天数', '首页显示中国民航运输航空自 2022-03-22 起持续安全飞行天数（按本机日期动态计算）与北京时间，用于运行文化展示。'),
+]))
+
+
 @app.route('/features')
 def features_page():
     u = current_user()
@@ -9562,7 +10700,7 @@ def features_page():
                        % (esc_html(n), how) for n, how in items)
         cards.append('<div class="card"><h3>%s</h3>%s</div>' % (esc_html(cat), rows))
     html = ('<h2 class="pagetitle">功能帮助</h2>'
-            '<p class="pagesub">本站目前共有 <b>304</b> 项功能 · 下面是各项功能的使用方法</p>'
+            '<p class="pagesub">本站目前共有 <b>308</b> 项功能 · 下面是各项功能的使用方法</p>'
             '<div class="card"><p class="muted">用页面右上角的「三条扛」菜单或手机底部导航进入各功能。'
             '遇到问题可在「帮助中心」反馈。</p></div>'
             + ''.join(cards))
