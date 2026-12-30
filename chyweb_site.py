@@ -463,6 +463,14 @@ CREATE TABLE IF NOT EXISTS aircraft_cache (
     payload TEXT NOT NULL,
     fetched_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS dispatch_airports (
+    icao TEXT PRIMARY KEY,
+    name TEXT,
+    lat REAL,
+    lon REAL,
+    rwy TEXT,
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS spotter_photos (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
@@ -8705,6 +8713,13 @@ def _dispatch_airports():
             out[a['icao']] = {'icao': a['icao'], 'name': a.get('name') or a['icao'],
                               'lat': a['lat'], 'lon': a['lon'], 'rwy': a.get('rwy') or '—'}
     out.update(DISPATCH_EXTRA_AIRPORTS)
+    try:
+        for r in get_db().execute('SELECT icao,name,lat,lon,rwy FROM dispatch_airports').fetchall():
+            if r['lat'] is not None and r['lon'] is not None:
+                out[r['icao']] = {'icao': r['icao'], 'name': r['name'] or r['icao'],
+                                  'lat': r['lat'], 'lon': r['lon'], 'rwy': r['rwy'] or '—'}
+    except Exception:
+        pass
     return out
 
 
@@ -8799,13 +8814,30 @@ def _dispatch_sb_fetch(username):
     altn = ''
     for k in ('alternate', 'altn'):
         o = j.get(k)
+        if isinstance(o, list) and o:
+            o = o[0]
         if isinstance(o, dict) and o.get('icao_code'):
             altn = o.get('icao_code')
             break
+    def apobj(ap, code):
+        try:
+            lat = float(ap.get('pos_lat'))
+            lonv = ap.get('pos_long')
+            if lonv is None:
+                lonv = ap.get('pos_lon')
+            lon = float(lonv)
+        except Exception:
+            return None
+        if not code or lat == 0 or lon == 0:
+            return None
+        return {'icao': code, 'name': ap.get('name') or ap.get('iata_code') or code,
+                'lat': lat, 'lon': lon, 'rwy': ap.get('plan_rwy') or '—'}
     return {
         'dep': origin.get('icao_code') or '', 'des': destination.get('icao_code') or '',
         'dist_nm': dist, 'eet_min': eet, 'fl': fl, 'route': route,
         'reg': aircraft.get('reg') or '', 'ac_type': ac_type, 'altn': altn,
+        'dep_ap': apobj(origin, (origin.get('icao_code') or '').upper()),
+        'des_ap': apobj(destination, (destination.get('icao_code') or '').upper()),
     }
 
 
@@ -8819,6 +8851,16 @@ def dispatch_simbrief():
         data = _dispatch_sb_fetch(u)
     except Exception as e:
         return jsonify(ok=False, message=str(e) or 'SimBrief 同步失败')
+    db = get_db()
+    known = _dispatch_airports()
+    for ap in (data.get('dep_ap'), data.get('des_ap')):
+        if ap and ap.get('icao') and ap['icao'] not in known:
+            try:
+                db.execute('INSERT OR REPLACE INTO dispatch_airports(icao,name,lat,lon,rwy,created_at) VALUES(?,?,?,?,?,?)',
+                           (ap['icao'], ap.get('name') or ap['icao'], ap.get('lat'), ap.get('lon'), ap.get('rwy') or '—', now_str()))
+            except Exception:
+                pass
+    db.commit()
     return jsonify(ok=True, data=data)
 
 
@@ -8875,6 +8917,15 @@ def dispatch_page():
     parts.append('<div style="margin-top:12px"><button class="btn" type="submit">生成签派放行单</button> '
                  '<span class="muted" style="font-size:12px">生成后保存到「我的放行单」，可打印/存为 PDF、下载 TXT</span></div>')
     parts.append('</form>')
+    parts.append('<details class="card" style="margin:10px 0"><summary><b>机场未收录？补录坐标</b></summary>'
+                 '<p class="muted" style="font-size:12px">补录后与签派系统共用；SimBrief 同步时也会自动收录起降机场。</p>'
+                 '<form method="post" action="/dispatch/airport"><div class="row2">'
+                 '<label>ICAO 代码<input name="icao" required maxlength="4" placeholder="如 ZZZZ"></label>'
+                 '<label>机场名称<input name="name" maxlength="60" placeholder="机场名称"></label></div>'
+                 '<div class="row3"><label>纬度<input name="lat" id="apLat" required placeholder="如 30.7748"></label>'
+                 '<label>经度<input name="lon" id="apLon" required placeholder="如 114.2137"></label>'
+                 '<label>常用跑道<input name="rwy" maxlength="20" placeholder="如 04/22"></label></div>'
+                 '<button class="btn small" type="submit">保存机场</button></form></details>')
     # right column
     parts.append('<div><div class="card dispatch-preview"><h3>放行单条目</h3>'
                  '<p class="muted" style="font-size:12.5px">放行单包含 10 个维度：放行概要、航路与飞行计划、燃油计划、重量与载量、起降机场、气象与通告、航空器状态、特殊运行、通信导航、签名与核验。</p>'
@@ -8949,6 +9000,32 @@ def dispatch_page():
 })();
 </script>''')
     return render(''.join(parts), '签派系统')
+
+
+@app.route('/dispatch/airport', methods=['POST'])
+@login_required
+def dispatch_add_airport():
+    db = get_db()
+    code = (request.form.get('icao') or '').strip().upper()
+    name = (request.form.get('name') or '').strip()[:60] or code
+    rwy = (request.form.get('rwy') or '').strip()[:20] or '—'
+    try:
+        lat = float(request.form.get('lat')); lon = float(request.form.get('lon'))
+    except Exception:
+        lat = lon = 0
+    known = [a['icao'] for a in CHY_AIRPORTS] + list(DISPATCH_EXTRA_AIRPORTS.keys())
+    if not re.fullmatch(r'[A-Z]{3,4}', code):
+        flash('ICAO 代码应为 3–4 位大写字母', 'warn')
+    elif code in known:
+        flash('该机场已收录，无需补录', 'warn')
+    elif not (-90 <= lat <= 90 and -180 <= lon <= 180) or (lat == 0 and lon == 0):
+        flash('请填写有效的经纬度（例如 30.7748 / 114.2137）', 'warn')
+    else:
+        db.execute('INSERT OR REPLACE INTO dispatch_airports(icao,name,lat,lon,rwy,created_at) VALUES(?,?,?,?,?,?)',
+                   (code, name, lat, lon, rwy, now_str()))
+        db.commit()
+        flash('机场 %s 已补录，可直接用于签派' % code, 'ok')
+    return redirect(url_for('dispatch_page'))
 
 
 @app.route('/dispatch/generate', methods=['POST'])
@@ -10674,10 +10751,10 @@ FEATURE_HELP.append(('十五、拍机墙（航空摄影）', [
 
 FEATURE_HELP.append(('十六、签派系统（DISPATCH SYSTEM）', [
     ('签派放行单', '访问 /dispatch（需登录）。填写航班号、执行日期、STD/STA、起降机场、机型、注册号、巡航高度、备降场、航路与 SID/STAR/APCH，生成带唯一编号的签派放行单；包含航距、航时、燃油、重量与起飞重量估算。'),
-    ('SimBrief 同步', '在表单填入 SimBrief 用户名或数字 ID，点「从 SimBrief 获取」，从 /dispatch/simbrief 拉取最新 OFP，自动填入起降机场、机型、注册号、高度、航路与备降场。'),
+    ('SimBrief 同步', '在表单填入 SimBrief 用户名或数字 ID，点「从 SimBrief 获取」，从 /dispatch/simbrief 拉取最新 OFP，自动填入起降机场、机型、注册号、高度、航路与备降场；未收录的机场会自动补录。'),
     ('自定义航司抬头', '中文/英文名称、IATA 二字码、ICAO 三字码、无线电呼号、航班号前缀、签派员署名都可修改；保存在本机浏览器，只影响放行单，不改变站点品牌。'),
     ('签名、核验与归档', '机长可在画布上手写签名；每份放行单带二维码和公开核验链接 /dispatch/share/<token>；保存到「我的放行单」，可打印/存为 PDF、下载 TXT、删除。'),
-    ('说明', '航距、航时、燃油、重量与 TOW 使用简化模型估算，仅用于模拟飞行与运行演练，不可用于真实飞行。'),
+    ('机场补录与说明', 'SimBrief 未收录机场会自动补录；也可在签派页「机场未收录？补录坐标」手动保存 ICAO/经纬度/跑道。航距、航时、燃油、重量与 TOW 使用简化模型估算，仅用于模拟飞行与运行演练，不可用于真实飞行。'),
 ]))
 
 FEATURE_HELP.append(('十七、运行动态展示', [
