@@ -115,7 +115,7 @@ def _rate_guard():
             return _blocked_response('访问过于频繁，请稍后再试')
         if request.method == 'POST':
             rules = (
-                ('/login', 12, 300), ('/register', 8, 600), ('/forgot', 8, 600),
+                ('/login', 12, 300), ('/register', 8, 600), ('/forgot', 8, 600), ('/email/code', 20, 600),
                 ('/liveries', 20, 300), ('/forum', 30, 300), ('/events', 30, 300),
                 ('/posts', 40, 300), ('/comment', 60, 300), ('/messages', 40, 300),
                 ('/admin/import_members', 10, 300), ('/admin/bulk_points', 20, 300),
@@ -196,6 +196,15 @@ CREATE TABLE IF NOT EXISTS email_codes (
     email TEXT NOT NULL, code TEXT NOT NULL,
     purpose TEXT DEFAULT 'register',
     expires_at INTEGER NOT NULL, used INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS mail_settings (
+    id INTEGER PRIMARY KEY CHECK (id=1),
+    provider TEXT DEFAULT 'brevo',
+    api_key TEXT,
+    sender_email TEXT,
+    sender_name TEXT,
+    enabled INTEGER DEFAULT 0,
+    updated_at TEXT
 );
 CREATE TABLE IF NOT EXISTS flights (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1661,7 +1670,7 @@ def home():
   tick(); setInterval(tick,30000);
 })();
 </script>
-<div class="card" style="text-align:center;margin-top:14px">本站目前共有 <b>308</b> 项功能 · <a href="/features"><b>功能帮助与使用说明 →</b></a></div>
+<div class="card" style="text-align:center;margin-top:14px">本站目前共有 <b>309</b> 项功能 · <a href="/features"><b>功能帮助与使用说明 →</b></a></div>
 <section class="stats">
 <div class="card stat"><div class="num">{{ n_user }}</div><div class="lbl">成员</div></div>
 <div class="card stat"><div class="num">{{ n_task }}</div><div class="lbl">执飞任务</div></div>
@@ -1724,6 +1733,234 @@ def home():
 # ==========================================================================
 # 注册 / 登录
 # ==========================================================================
+
+# ==========================================================================
+# 邮件发信 / 邮箱验证码（Brevo HTTPS API，不依赖 SMTP）
+# ==========================================================================
+_EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+
+
+def _mail_settings():
+    try:
+        return get_db().execute('SELECT * FROM mail_settings WHERE id=1').fetchone()
+    except Exception:
+        return None
+
+
+def _mail_ready():
+    s = _mail_settings()
+    return bool(s and s['enabled'] and (s['api_key'] or '').strip() and (s['sender_email'] or '').strip())
+
+
+def _mail_send(to_email, subject, text, html=''):
+    import urllib.request, urllib.error
+    s = _mail_settings()
+    if not (s and s['enabled'] and (s['api_key'] or '').strip() and (s['sender_email'] or '').strip()):
+        return False, '邮件服务尚未配置'
+    to_email = (to_email or '').strip().lower()
+    if not _EMAIL_RE.match(to_email):
+        return False, '收件邮箱格式不正确'
+    import json as _json
+    payload = {
+        'sender': {'name': (s['sender_name'] or 'CHY国际航空集团').strip(), 'email': (s['sender_email'] or '').strip().lower()},
+        'to': [{'email': to_email}],
+        'subject': subject,
+        'textContent': text,
+        'htmlContent': html or ('<div style="font-family:-apple-system,PingFang SC,sans-serif"><p>' + esc_html(text).replace('\n', '<br>') + '</p></div>'),
+    }
+    req = urllib.request.Request(
+        'https://api.brevo.com/v3/smtp/email',
+        data=_json.dumps(payload, ensure_ascii=False).encode('utf-8'),
+        headers={'api-key': (s['api_key'] or '').strip(), 'Content-Type': 'application/json', 'Accept': 'application/json',
+                 'User-Agent': 'CHYVirtualAirline/1.0'},
+        method='POST')
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            resp.read()
+        return True, '已发送'
+    except urllib.error.HTTPError as e:
+        msg = ''
+        try:
+            j = _json.loads(e.read().decode('utf-8', 'replace'))
+            msg = j.get('message') or j.get('error') or ''
+        except Exception:
+            pass
+        return False, msg or ('Brevo HTTP %s' % e.code)
+    except Exception:
+        return False, '无法连接 Brevo 发信服务，请稍后重试'
+
+
+def _email_code_issue(email, purpose):
+    db = get_db()
+    now = time.time()
+    email = (email or '').strip().lower()
+    if not _mail_ready():
+        raise ValueError('邮件服务尚未配置，请联系管理员')
+    last = db.execute("SELECT expires_at FROM email_codes WHERE email=? AND purpose=? AND used=0 ORDER BY id DESC LIMIT 1",
+                      (email, purpose)).fetchone()
+    if last and last['expires_at'] > now + 540:
+        raise ValueError('发送过于频繁，请 60 秒后再试')
+    db.execute('UPDATE email_codes SET used=1 WHERE email=? AND purpose=? AND used=0', (email, purpose))
+    code = '%06d' % random.randint(0, 999999)
+    db.execute('INSERT INTO email_codes(email,code,purpose,expires_at,used) VALUES(?,?,?,?,0)',
+               (email, code, purpose, int(now + 600)))
+    db.commit()
+    labels = {'register': '注册', 'reset': '找回密码', 'email': '修改邮箱'}
+    label = labels.get(purpose, '身份')
+    subject = 'CHY国际航空集团 · %s验证码' % label
+    text = ('你的 CHY 国际航空集团%s验证码是：%s\n\n'
+            '验证码 10 分钟内有效，请勿转发给他人。\n如果这不是你本人的操作，请忽略本邮件。\n\nCHY国际航空集团') % (label, code)
+    html = ('<div style="font-family:-apple-system,PingFang SC,sans-serif;color:#1d1d1f;line-height:1.6">'
+            '<h2 style="color:#0071e3;margin:0 0 12px">CHY国际航空集团</h2>'
+            '<p>你的 <b>%s</b> 验证码是：</p>'
+            '<div style="font-size:30px;font-weight:800;letter-spacing:5px;background:#f5f5f7;border-radius:12px;padding:14px 18px;display:inline-block;margin:6px 0 12px">%s</div>'
+            '<p style="color:#6e6e73;font-size:13px">验证码 10 分钟内有效，请勿转发给他人。<br>如果这不是你本人的操作，请忽略本邮件。</p>'
+            '</div>') % (esc_html(label), code)
+    ok, msg = _mail_send(email, subject, text, html)
+    if not ok:
+        db.execute('UPDATE email_codes SET used=1 WHERE email=? AND purpose=? AND used=0', (email, purpose))
+        db.commit()
+        raise ValueError('邮件发送失败：%s' % msg)
+    return code
+
+
+def _email_code_check(email, purpose, code):
+    db = get_db()
+    code = (code or '').strip()
+    email = (email or '').strip().lower()
+    if not code:
+        return False
+    row = db.execute("SELECT id,code FROM email_codes WHERE email=? AND purpose=? AND used=0 AND expires_at>? ORDER BY id DESC LIMIT 1",
+                     (email, purpose, int(time.time()))).fetchone()
+    if not row:
+        return False
+    try:
+        good = secrets.compare_digest(str(row['code']), code)
+    except Exception:
+        good = False
+    if good:
+        db.execute('UPDATE email_codes SET used=1 WHERE id=?', (row['id'],))
+        db.commit()
+        return True
+    return False
+
+
+@app.route('/email/code', methods=['POST'])
+def email_code_send():
+    if not _mail_ready():
+        return jsonify(ok=False, message='邮件服务尚未配置，请联系管理员'), 400
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict) or not data:
+        data = request.form
+    purpose = (data.get('purpose') or '').strip()
+    email = (data.get('email') or '').strip().lower()[:80]
+    account = (data.get('account') or '').strip()[:80]
+    if purpose not in ('register', 'reset', 'email'):
+        return jsonify(ok=False, message='验证码用途无效'), 400
+    if purpose == 'register':
+        if not _EMAIL_RE.match(email):
+            return jsonify(ok=False, message='请输入正确的邮箱地址'), 400
+        if get_db().execute('SELECT 1 FROM users WHERE email=?', (email,)).fetchone():
+            return jsonify(ok=False, message='该邮箱已被注册'), 400
+        try:
+            _email_code_issue(email, 'register')
+        except ValueError as e:
+            return jsonify(ok=False, message=str(e)), 400
+        return jsonify(ok=True, message='注册验证码已发送，请查收邮箱')
+    if purpose == 'reset':
+        if not account:
+            return jsonify(ok=False, message='请输入呼号或注册邮箱'), 400
+        u = get_db().execute('SELECT * FROM users WHERE username=? COLLATE NOCASE OR email=?', (account, account.lower())).fetchone()
+        if not u:
+            return jsonify(ok=True, message='如果该账号存在且已绑定邮箱，验证码已发送')
+        em = (u['email'] or '').strip().lower()
+        if not _EMAIL_RE.match(em) or em.endswith('@chy.local') or em.endswith('@chy.example'):
+            return jsonify(ok=True, message='如果该账号存在且已绑定邮箱，验证码已发送')
+        try:
+            _email_code_issue(em, 'reset')
+        except ValueError as e:
+            return jsonify(ok=False, message=str(e)), 400
+        return jsonify(ok=True, message='如果该账号存在且已绑定邮箱，验证码已发送')
+    # purpose == email (change/bind)
+    u = current_user()
+    if not u:
+        return jsonify(ok=False, message='请先登录'), 401
+    if not _EMAIL_RE.match(email):
+        return jsonify(ok=False, message='请输入正确的新邮箱地址'), 400
+    if email == (u['email'] or '').strip().lower():
+        return jsonify(ok=False, message='新邮箱与当前邮箱相同'), 400
+    if get_db().execute('SELECT 1 FROM users WHERE email=? AND id<>?', (email, u['id'])).fetchone():
+        return jsonify(ok=False, message='该邮箱已被使用'), 400
+    try:
+        _email_code_issue(email, 'email')
+    except ValueError as e:
+        return jsonify(ok=False, message=str(e)), 400
+    return jsonify(ok=True, message='验证码已发送到新邮箱，请查收')
+
+
+@app.route('/admin/mail', methods=['GET', 'POST'])
+@admin_required
+def admin_mail_page():
+    db = get_db()
+    if request.method == 'POST':
+        existing = _mail_settings()
+        api_key = (request.form.get('api_key') or '').strip()
+        if not api_key and existing and not request.form.get('clear_key'):
+            api_key = existing['api_key'] or ''
+        sender_email = (request.form.get('sender_email') or '').strip().lower()[:80]
+        sender_name = (request.form.get('sender_name') or '').strip()[:60] or 'CHY国际航空集团'
+        enabled = 1 if request.form.get('enabled') else 0
+        if sender_email and not _EMAIL_RE.match(sender_email):
+            flash('发件邮箱格式不正确', 'warn')
+        else:
+            if enabled and (not api_key or not sender_email):
+                enabled = 0
+                flash('已保存，但缺少 API Key 或发件邮箱，邮件验证码暂时不会启用', 'warn')
+            else:
+                flash('邮件设置已保存', 'ok')
+            db.execute('INSERT OR REPLACE INTO mail_settings(id,provider,api_key,sender_email,sender_name,enabled,updated_at) VALUES(1,?,?,?,?,?,?)',
+                       ('brevo', api_key, sender_email, sender_name, enabled, now_str()))
+            db.commit()
+    s = _mail_settings()
+    configured = _mail_ready()
+    key_state = '已保存（不显示明文）' if (s and (s['api_key'] or '').strip()) else '未保存'
+    enabled_checked = ' checked' if (s and s['enabled']) else ''
+    parts = ['<h2 class="pagetitle">邮件设置</h2>',
+             '<p class="pagesub">用 Brevo HTTPS API 发信（不依赖 SMTP）；用于注册、忘记密码、修改邮箱的验证码。</p>',
+             '<div class="card"><h3>当前状态</h3><p>邮件验证码：%s ｜ API Key：%s ｜ 发件邮箱：%s</p>'
+             '<p class="muted" style="font-size:12px">发件邮箱必须先在 Brevo 的 Senders 中完成验证，否则 Brevo 会拒绝发信。</p></div>'
+             % ('<b style="color:#1e7a3c">已启用</b>' if configured else '<b style="color:#8a5d00">未启用 / 未配置完整</b>',
+                esc_html(key_state), esc_html((s['sender_email'] if s and s['sender_email'] else '未设置'))),
+             '<div class="card"><h3>Brevo API 配置</h3>'
+             '<p class="muted" style="font-size:12.5px">到 Brevo → SMTP &amp; API → API Keys 创建 key；在 Senders 中添加并验证你的 Gmail 发件地址。</p>'
+             '<form method="post" class="form">'
+             '<label>Brevo API Key<input type="password" name="api_key" autocomplete="off" placeholder="留空 = 保持已保存的 Key"></label>'
+             '<div class="row2"><label>发件人邮箱<input type="email" name="sender_email" value="%s" placeholder="yourname@gmail.com"></label>'
+             '<label>发件人名称<input name="sender_name" value="%s" maxlength="60"></label></div>'
+             '<label><input type="checkbox" name="enabled" value="1"%s> 启用邮件验证码</label>'
+             '<label><input type="checkbox" name="clear_key" value="1"> 清除已保存的 API Key</label>'
+             '<button class="btn" type="submit">保存邮件设置</button></form></div>'
+             % (esc_html(s['sender_email'] if s and s['sender_email'] else ''), esc_html(s['sender_name'] if s and s['sender_name'] else 'CHY国际航空集团'), enabled_checked)]
+    parts.append('<div class="card"><h3>测试发信</h3><form method="post" action="/admin/mail/test" class="form">'
+                 '<label>测试收件邮箱<input type="email" name="to" required placeholder="yourname@gmail.com"></label>'
+                 '<button class="btn" type="submit">发送测试邮件</button></form></div>')
+    parts.append('<p><a class="btn ghost" href="/admin">← 返回管理后台</a></p>')
+    return render(''.join(parts), '邮件设置')
+
+
+@app.route('/admin/mail/test', methods=['POST'])
+@admin_required
+def admin_mail_test():
+    to = (request.form.get('to') or '').strip().lower()
+    if not _mail_ready():
+        flash('请先保存并启用 Brevo API 配置', 'warn')
+    else:
+        ok, msg = _mail_send(to, 'CHY国际航空集团 · 发信测试',
+                             '这是一封来自 CHY 官网的测试邮件。\n如果你收到这封邮件，说明 Brevo 发信配置成功。')
+        flash(('测试邮件已发送，请查收' if ok else ('测试发送失败：' + msg)), 'ok' if ok else 'warn')
+    return redirect(url_for('admin_mail_page'))
+
+
 @app.route('/register', methods=['GET', 'POST'])
 def register():
     db = get_db()
@@ -1736,22 +1973,46 @@ def register():
         return ('%d + %d' % (a, b), session['reg_chal'])
 
     def reg_page(cap_q, chal, invite=''):
-        return ('<div class="auth-card"><h2>注册（加入成员）</h2>'
-                '<p class="muted">只支持 CHY 开头的呼号，每个呼号仅可注册一次；注册后默认「成员」，职位需考核通过后由管理员授予</p>'
-                '<form method="post" autocomplete="off">'
-                '<label>呼号（登录名）<input name="username" required placeholder="CHY123" maxlength="10"></label>'
-                '<label>邮箱（可选）<input type="email" name="email" placeholder="name@example.com"></label>'
-                '<label>密码<input type="password" name="password" required minlength="6"></label>'
-                '<label>验证信息（必填，请牢记；忘记密码时要用）<input type="password" name="vcode" required minlength="4" maxlength="20" placeholder="4–20 位，不要包含空格"></label>'
-                '<label>确认验证信息<input type="password" name="vcode2" required minlength="4" maxlength="20"></label>'
-                '<label>邀请码（可选，填写后双方得积分）<input name="invite" maxlength="20" value="%s"></label>'
-                '<label>人机验证：%s = ?<input name="cap" required inputmode="numeric" placeholder="请输入答案"></label>'
-                '<input type="hidden" name="jsk" id="regJsk">'
-                '<button class="btn full" type="submit">注册</button></form>'
-                '<p class="muted" style="font-size:12px">为防止脚本批量注册，注册需要完成人机验证。</p>'
-                '<p class="muted center">已有账号？<a href="/login">去登录</a></p></div>'
-                '<script>document.getElementById("regJsk").value=String(Number("%s")*7+13);</script>'
-                % (esc_html(invite), cap_q, chal))
+        mr = _mail_ready()
+        parts = ['<div class="auth-card"><h2>注册（加入成员）</h2>',
+                 '<p class="muted">只支持 CHY 开头的呼号，每个呼号仅可注册一次；注册后默认「成员」，职位需考核通过后由管理员授予</p>',
+                 '<form method="post" autocomplete="off">',
+                 '<label>呼号（登录名）<input name="username" required placeholder="CHY123" maxlength="10"></label>',
+                 '<label>邮箱（必填%s）<input type="email" name="email" required placeholder="name@example.com"></label>' % ('，接收验证码' if mr else ''),
+                 '<label>密码<input type="password" name="password" required minlength="6"></label>']
+        if mr:
+            parts.append('<label>邮箱验证码<input name="email_code" required inputmode="numeric" maxlength="6" placeholder="6 位数字"></label>'
+                         '<p class="muted" id="regCodeMsg" style="font-size:12px">点击下面按钮发送验证码，10 分钟内有效。</p>'
+                         '<button class="btn small" type="button" id="regSendCode" style="margin-bottom:8px">发送验证码</button>')
+        else:
+            parts.append('<label>验证信息（必填，请牢记；忘记密码时要用）<input type="password" name="vcode" required minlength="4" maxlength="20" placeholder="4–20 位，不要包含空格"></label>'
+                         '<label>确认验证信息<input type="password" name="vcode2" required minlength="4" maxlength="20"></label>')
+        parts.append('<label>邀请码（可选，填写后双方得积分）<input name="invite" maxlength="20" value="%s"></label>' % esc_html(invite))
+        parts.append('<label>人机验证：%s = ?<input name="cap" required inputmode="numeric" placeholder="请输入答案"></label>' % esc_html(cap_q))
+        parts.append('<input type="hidden" name="jsk" id="regJsk">')
+        parts.append('<button class="btn full" type="submit">注册</button></form>')
+        parts.append('<p class="muted" style="font-size:12px">%s 为防止脚本批量注册，注册需要完成人机验证。</p>' % (
+            '邮箱验证码会发送到注册邮箱；' if mr else '邮件验证码尚未配置，暂时使用验证信息；请填写常用邮箱，配置后将改用邮箱验证码。'))
+        parts.append('<p class="muted center">已有账号？<a href="/login">去登录</a></p></div>')
+        parts.append('<script>document.getElementById("regJsk").value=String(Number("%s")*7+13);</script>' % chal)
+        if mr:
+            parts.append(r'''<script>
+(function(){
+  var b=document.getElementById('regSendCode');
+  if(!b) return;
+  b.addEventListener('click', function(){
+    var em=(document.querySelector('input[name="email"]').value||'').trim();
+    var st=document.getElementById('regCodeMsg');
+    if(!em){ st.textContent='请先填写邮箱'; return; }
+    b.disabled=true; st.textContent='正在发送…';
+    fetch('/email/code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({purpose:'register',email:em})})
+      .then(function(r){return r.json();})
+      .then(function(j){ st.textContent=j.message||''; if(j.ok){ setTimeout(function(){b.disabled=false;b.textContent='重新发送';},60000); } else { b.disabled=false; } })
+      .catch(function(e){ st.textContent='发送失败：'+e.message; b.disabled=false; });
+  });
+})();
+</script>''')
+        return ''.join(parts)
 
     if request.method == 'POST':
         invite = request.form.get('invite', '').strip()
@@ -1779,6 +2040,8 @@ def register():
         pw = request.form.get('password', '')
         vcode = (request.form.get('vcode') or '').strip().lower()
         vcode2 = (request.form.get('vcode2') or '').strip().lower()
+        email_code = (request.form.get('email_code') or '').strip()
+        mr = _mail_ready()
         position = '成员'  # 职位不可自选，注册后由管理员在成员页指定
         if not username or not pw:
             flash('呼号和密码不能为空', 'warn')
@@ -1788,20 +2051,26 @@ def register():
             flash('呼号格式：CHY + 至少 2 位（如 CHY123）', 'warn')
         elif len(pw) < 6:
             flash('密码至少 6 位', 'warn')
-        elif not vcode or len(vcode) < 4 or len(vcode) > 20 or any(ch.isspace() for ch in vcode):
-            flash('请输入 4–20 位验证信息，且不要包含空格', 'warn')
-        elif vcode != vcode2:
-            flash('两次输入的验证信息不一致', 'warn')
+        elif not email or not _EMAIL_RE.match(email):
+            flash('请填写正确的邮箱地址', 'warn')
         elif db.execute('SELECT 1 FROM users WHERE username=?', (username,)).fetchone():
             flash('该呼号已注册（每个呼号只能注册一次）', 'warn')
-        elif email and db.execute('SELECT 1 FROM users WHERE email=?', (email,)).fetchone():
+        elif db.execute('SELECT 1 FROM users WHERE email=?', (email,)).fetchone():
             flash('邮箱已被注册', 'warn')
+        elif mr and not email_code:
+            flash('请输入邮箱验证码', 'warn')
+        elif (not mr) and (not vcode or len(vcode) < 4 or len(vcode) > 20 or any(ch.isspace() for ch in vcode)):
+            flash('请输入 4–20 位验证信息，且不要包含空格', 'warn')
+        elif (not mr) and vcode != vcode2:
+            flash('两次输入的验证信息不一致', 'warn')
+        elif mr and not _email_code_check(email, 'register', email_code):
+            flash('邮箱验证码不正确或已过期', 'warn')
         else:
             cur = db.execute(
                 'INSERT INTO users(username,email,password_hash,verify_hash,role,position,company_id,callsign,created_at,is_admin)'
                 ' VALUES(?,?,?,?,?,?,1,?,?,0)',
-                (username, email or (username.lower() + '@chy.local'),
-                 hash_password(pw), hash_password(vcode), '成员', position, username, now_str()))
+                (username, email, hash_password(pw),
+                 (None if mr else hash_password(vcode)), '成员', position, username, now_str()))
             new_id = cur.lastrowid
             code = new_invite_code(db)
             db.execute('UPDATE users SET invite_code=? WHERE id=?', (code, new_id))
@@ -1814,7 +2083,7 @@ def register():
                     add_points(new_id, 10, '接受邀请注册')
                     notify(inviter['id'], '%s 通过你的邀请码注册了，你获得 20 积分' % username, '/invite')
             db.commit()
-            flash('注册成功，已加入成员名单。请记住你的验证信息，忘记密码时要用', 'ok')
+            flash('注册成功，已加入成员名单。邮箱验证已完成，忘记密码时可使用邮箱验证码' if mr else '注册成功，已加入成员名单。请记住你的验证信息，忘记密码时要用', 'ok')
             return redirect(url_for('login'))
         return render(reg_page(*new_rchal(), invite=invite), '注册', 'narrow')
     return render(reg_page(*new_rchal(), invite=request.args.get('invite', '')), '注册', 'narrow')
@@ -1832,7 +2101,10 @@ def login():
         return ('%d + %d' % (a, b), session['login_chal'])
 
     def login_page(cap_q, chal):
-        return ('<div class="auth-card"><h2>登录</h2>'
+        note = ('登录需要密码 + 人机验证；同一 IP 多次失败会临时限制登录。注册和忘记密码使用邮箱验证码，登录不需要验证码。'
+                if _mail_ready() else
+                '登录需要密码 + 人机验证；同一 IP 多次失败会临时限制登录。邮件验证码尚未配置，注册和忘记密码暂时使用验证信息。')
+        return (('<div class="auth-card"><h2>登录</h2>'
                 '<p class="muted">欢迎回到 CHY国际航空集团</p>'
                 '<form method="post" autocomplete="off">'
                 '<label>呼号 / 邮箱<input name="username" required placeholder="CHY123"></label>'
@@ -1840,10 +2112,9 @@ def login():
                 '<label>人机验证：%s = ?<input name="cap" required inputmode="numeric" placeholder="请输入答案"></label>'
                 '<input type="hidden" name="jsk" id="loginJsk">'
                 '<button class="btn full" type="submit">登录</button></form>'
-                '<p class="muted" style="font-size:12px">登录需要密码 + 人机验证；同一 IP 多次失败会临时限制登录。验证信息只在注册和忘记密码时使用，登录不需要验证信息；老账号可在登录后到个人中心补设。</p>'
+                '<p class="muted" style="font-size:12px">' + note + '</p>'
                 '<p class="muted center">还没有账号？<a href="/register">立即注册</a> ｜ <a href="/forgot">忘记密码</a></p></div>'
-                '<script>document.getElementById("loginJsk").value=String(Number("%s")*7+13);</script>'
-                % (cap_q, chal))
+                '<script>document.getElementById("loginJsk").value=String(Number("%s")*7+13);</script>') % (cap_q, chal))
 
     blocked = _login_blocked(ip)
     if blocked:
@@ -1912,6 +2183,8 @@ def logout():
 @app.route('/security', methods=['GET', 'POST'])
 @login_required
 def security_page():
+    if _mail_ready():
+        return redirect(url_for('profile_edit') + '#email')
     db = get_db()
     u = current_user()
     has = bool(u['verify_hash'])
@@ -3008,7 +3281,7 @@ def help_page():
 def about_page():
     html = '''<h2 class="pagetitle">关于 CHY国际航空集团</h2>
 <div class="card"><h3>集团简介</h3><p>CHY国际航空集团（CHY International Airlines Group）是 <b>CTY 垂天云集团</b> 旗下公司，面向 RFS（Real Flight Simulator）的虚拟航司与连飞组织，主基地武汉天河机场（ZHHH），副基地成都双流机场（ZUUU），另有厦门高崎（ZSAM）、成都天府（ZUTF）基地。</p>
-<p class="muted">本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</p><p class="muted">本站目前共有 <b>308</b> 项功能 · <a href="/features">查看功能帮助</a></p></div>
+<p class="muted">本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</p><p class="muted">本站目前共有 <b>309</b> 项功能 · <a href="/features">查看功能帮助</a></p></div>
 <div class="two-col"><div class="card"><h3>联系我们</h3><ul class="kv">
 <li><span>QQ群</span><b>468838846</b></li><li><span>QQ群</span><b>721101069</b></li>
 <li><span>技术对接</span><b>CHY9921</b></li></ul></div>
@@ -3554,7 +3827,7 @@ def ranking_page():
 
 @app.route('/forgot', methods=['GET', 'POST'])
 def forgot_password():
-    """忘记密码：用「呼号 + 登录验证信息」重置；不再使用邮箱后四位/默认 chyip。"""
+    """忘记密码：邮件服务启用后用邮箱验证码；未启用时保留验证信息兜底。"""
     def new_fchal():
         a = random.randint(2, 9)
         b = random.randint(1, 9)
@@ -3563,21 +3836,50 @@ def forgot_password():
         return ('%d + %d' % (a, b), session['forgot_chal'])
 
     def fp_page(cap_q, chal):
-        tpl = '''<div class="auth-card">
-<h2>忘记密码</h2>
-<p class="muted">用「呼号 + 验证信息」验证身份后重置密码。验证信息是注册时设置的密保内容，不是邮箱。忘记验证信息请联系管理员重置。</p>
-<form method="post" autocomplete="off">
-<label>呼号<input name="username" required placeholder="CHY123"></label>
-<label>验证信息<input type="password" name="vcode" required placeholder="注册时设置的验证信息"></label>
-<label>新密码<input type="password" name="new_password" required minlength="6"></label>
-<label>确认新密码<input type="password" name="new_password2" required minlength="6"></label>
-<label>人机验证：%s = ?<input name="cap" required inputmode="numeric" placeholder="请输入答案"></label>
-<input type="hidden" name="jsk" id="forgotJsk">
-<button class="btn full" type="submit">重置密码</button>
-</form>
-<p class="muted center"><a href="/login">返回登录</a></p></div>
-<script>document.getElementById("forgotJsk").value=String(Number("%s")*7+13);</script>''' % (cap_q, chal)
-        return render(frag(tpl), '忘记密码', 'narrow')
+        mr = _mail_ready()
+        parts = ['<div class="auth-card"><h2>忘记密码</h2>']
+        if mr:
+            parts.append('<p class="muted">用注册邮箱收取验证码，输入验证码和新密码即可重置。验证码 10 分钟内有效。</p>')
+            parts.append('<form method="post" autocomplete="off">')
+            parts.append('<label>呼号 / 注册邮箱<input name="username" required placeholder="CHY123 或 name@example.com"></label>')
+            parts.append('<label>邮箱验证码<input name="email_code" required inputmode="numeric" maxlength="6" placeholder="6 位数字"></label>')
+            parts.append('<p class="muted" id="forgotCodeMsg" style="font-size:12px">点击下面按钮发送验证码。</p>')
+            parts.append('<button class="btn small" type="button" id="forgotSendCode" style="margin-bottom:8px">发送验证码</button>')
+            parts.append('<label>新密码<input type="password" name="new_password" required minlength="6"></label>')
+            parts.append('<label>确认新密码<input type="password" name="new_password2" required minlength="6"></label>')
+            parts.append('<label>人机验证：%s = ?<input name="cap" required inputmode="numeric" placeholder="请输入答案"></label>' % esc_html(cap_q))
+            parts.append('<input type="hidden" name="jsk" id="forgotJsk">')
+            parts.append('<button class="btn full" type="submit">重置密码</button></form>')
+            parts.append('<script>document.getElementById("forgotJsk").value=String(Number("%s")*7+13);</script>' % chal)
+            parts.append(r'''<script>
+(function(){
+  var b=document.getElementById('forgotSendCode');
+  if(!b) return;
+  b.addEventListener('click', function(){
+    var ac=(document.querySelector('input[name="username"]').value||'').trim();
+    var st=document.getElementById('forgotCodeMsg');
+    if(!ac){ st.textContent='请先填写呼号或注册邮箱'; return; }
+    b.disabled=true; st.textContent='正在发送…';
+    fetch('/email/code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({purpose:'reset',account:ac})})
+      .then(function(r){return r.json();})
+      .then(function(j){ st.textContent=j.message||''; if(j.ok){ setTimeout(function(){b.disabled=false;b.textContent='重新发送';},60000); } else { b.disabled=false; } })
+      .catch(function(e){ st.textContent='发送失败：'+e.message; b.disabled=false; });
+  });
+})();
+</script>''')
+        else:
+            parts.append('<p class="muted">邮件验证码尚未配置，暂时仍用注册验证信息重置。忘记验证信息请联系管理员。</p>')
+            parts.append('<form method="post" autocomplete="off">')
+            parts.append('<label>呼号 / 注册邮箱<input name="username" required placeholder="CHY123"></label>')
+            parts.append('<label>验证信息<input type="password" name="vcode" required placeholder="注册时设置的验证信息"></label>')
+            parts.append('<label>新密码<input type="password" name="new_password" required minlength="6"></label>')
+            parts.append('<label>确认新密码<input type="password" name="new_password2" required minlength="6"></label>')
+            parts.append('<label>人机验证：%s = ?<input name="cap" required inputmode="numeric" placeholder="请输入答案"></label>' % esc_html(cap_q))
+            parts.append('<input type="hidden" name="jsk" id="forgotJsk">')
+            parts.append('<button class="btn full" type="submit">重置密码</button></form>')
+            parts.append('<script>document.getElementById("forgotJsk").value=String(Number("%s")*7+13);</script>' % chal)
+        parts.append('<p class="muted center"><a href="/login">返回登录</a></p></div>')
+        return render(''.join(parts), '忘记密码', 'narrow')
 
     if request.method == 'POST':
         cap = session.pop('forgot_cap', None)
@@ -3589,25 +3891,34 @@ def forgot_password():
         if not cap or request.form.get('cap', '').strip() != cap or not jsok:
             flash('人机验证未通过，请重新输入验证码', 'warn')
             return fp_page(*new_fchal())
-        username = request.form.get('username', '').strip().upper()
+        mr = _mail_ready()
+        account = (request.form.get('username') or '').strip()
         vcode = (request.form.get('vcode') or '').strip().lower()
+        email_code = (request.form.get('email_code') or '').strip()
         newpw = request.form.get('new_password', '')
         newpw2 = request.form.get('new_password2', '')
-        u = get_db().execute('SELECT * FROM users WHERE username=?', (username,)).fetchone()
+        u = get_db().execute('SELECT * FROM users WHERE username=? COLLATE NOCASE OR email=?',
+                             (account, account.lower())).fetchone()
         if not u:
-            flash('该呼号不存在', 'warn')
+            flash('找不到这个呼号或邮箱', 'warn')
         elif u['locked']:
             flash('该账号已被封禁，请联系管理员', 'warn')
-        elif not (u['verify_hash'] or ''):
-            flash('该账号还没有设置验证信息，无法通过本功能重置；请联系管理员重置密码或验证信息', 'warn')
-        elif not vcode:
-            flash('请输入验证信息', 'warn')
-        elif not verify_password(vcode, u['verify_hash']):
-            flash('验证信息不正确', 'warn')
         elif len(newpw) < 6:
             flash('新密码至少 6 位', 'warn')
         elif newpw != newpw2:
             flash('两次输入的新密码不一致', 'warn')
+        elif mr and not _EMAIL_RE.match((u['email'] or '').strip().lower()):
+            flash('该账号没有绑定可用邮箱，请联系管理员重置密码', 'warn')
+        elif mr and not email_code:
+            flash('请输入邮箱验证码', 'warn')
+        elif (not mr) and not (u['verify_hash'] or ''):
+            flash('该账号还没有设置验证信息，无法通过本功能重置；请联系管理员重置密码或验证信息', 'warn')
+        elif (not mr) and not vcode:
+            flash('请输入验证信息', 'warn')
+        elif (not mr) and not verify_password(vcode, u['verify_hash']):
+            flash('验证信息不正确', 'warn')
+        elif mr and not _email_code_check(u['email'], 'reset', email_code):
+            flash('邮箱验证码不正确或已过期', 'warn')
         else:
             get_db().execute('UPDATE users SET password_hash=? WHERE id=?',
                              (hash_password(newpw), u['id']))
@@ -3724,7 +4035,7 @@ def profile_page():
             '<div class="prog"><i style="width:%d%%"></i></div><p class="muted" style="font-size:12.5px">%s</p>'
             '<div class="chips" style="margin-top:10px"><a class="chip" href="/profile/edit">编辑资料</a>'
             '<a class="chip" href="/checkin">每日签到</a><a class="chip" href="/points">积分明细</a><a class="chip" href="/daily">每日任务</a><a class="chip" href="/shop">积分商城</a><a class="chip" href="/certificate">飞行证书</a>'
-            '<a class="chip" href="/apply">晋升申请</a><a class="chip" href="/security">验证信息</a><a class="chip" href="/atc-exam">管制考试</a><a class="chip" href="/activity">我的动态</a>'
+            '<a class="chip" href="/apply">晋升申请</a><a class="chip" href="/security">邮箱验证</a><a class="chip" href="/atc-exam">管制考试</a><a class="chip" href="/activity">我的动态</a>'
             '<a class="chip" href="/badges">成就徽章</a><a class="chip" href="/flightplan">飞行计划</a>'
             '<a class="chip" href="/flights/export">导出飞行日志 CSV</a><a class="chip" href="/messages">私信</a><a class="chip" href="/favorites">我的收藏</a><a class="chip" href="/following">我的关注</a><a class="chip" href="/profile/export">导出个人数据</a>'
             '<a class="chip" href="/invite">邀请好友</a><a class="chip" href="/monthly">月度报告</a><a class="chip" href="/calendar">飞行日历</a><a class="chip" href="/card">个人名片</a></div></div>'
@@ -3780,7 +4091,7 @@ def tools_page():
     sections = [
         ('个人中心', [
             ('/profile', '个人中心', '资料、等级、积分和统计'),
-            ('/security', '验证信息', '设置忘记密码用的验证信息'),
+            ('/security', '邮箱验证', '邮箱验证码与账号邮箱设置'),
             ('/profile/edit', '编辑资料', '头像、签名、分公司、月度目标'),
             ('/checkin', '每日签到', '每天签到拿积分，可补签昨天'),
             ('/daily', '每日任务', '完成 3 项任务领 10 积分'),
@@ -4970,6 +5281,7 @@ def admin_page():
             '<a class="chip" href="/admin/export">导出中心</a>'
             '<a class="chip" href="/admin/feed">全站动态</a>'
             '<a class="chip" href="/admin/members">成员搜索</a>'
+            '<a class="chip" href="/admin/mail">邮件设置</a>'
             '<a class="chip" href="/admin/bulk">批量操作</a>'
             '<a class="chip" href="/admin/logs">操作日志</a>'
             '<a class="chip" href="/admin/reports">举报记录</a>'
@@ -5127,7 +5439,41 @@ def profile_edit():
         '<option value="%d"%s>%s</option>' % (b['id'], ' selected' if int(u['branch_id'] or 0) == b['id'] else '', esc_html(b['name']))
         for b in db.execute('SELECT id,name FROM branches ORDER BY id').fetchall())
     avhtml = avatar_html(u)
+    if _mail_ready():
+        email_form = (
+            '<form class="card form" id="email" method="post" action="/profile/email"><h3>修改邮箱</h3>'
+            '<p class="muted" style="font-size:12px">当前邮箱：%s。新邮箱会收到 6 位验证码，10 分钟内有效。</p>'
+            '<label>新邮箱<input type="email" name="email" required placeholder="新的 Gmail / 邮箱"></label>'
+            '<label>邮箱验证码<input name="email_code" required inputmode="numeric" maxlength="6" placeholder="6 位数字"></label>'
+            '<p class="muted" id="emailCodeMsg" style="font-size:12px">点击下面按钮发送验证码。</p>'
+            '<button class="btn small" type="button" id="emailSendCode" style="margin-bottom:8px">发送验证码</button>'
+            '<label>当前密码<input type="password" name="password" required></label>'
+            '<button class="btn" type="submit">保存邮箱</button></form>'
+            % esc_html(u['email'] or '未设置'))
+        email_form += r'''<script>
+(function(){
+  var b=document.getElementById('emailSendCode');
+  if(!b) return;
+  b.addEventListener('click', function(){
+    var em=(document.querySelector('#email input[name="email"]').value||'').trim();
+    var st=document.getElementById('emailCodeMsg');
+    if(!em){ st.textContent='请先填写新邮箱'; return; }
+    b.disabled=true; st.textContent='正在发送…';
+    fetch('/email/code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({purpose:'email',email:em})})
+      .then(function(r){return r.json();})
+      .then(function(j){ st.textContent=j.message||''; if(j.ok){ setTimeout(function(){b.disabled=false;b.textContent='重新发送';},60000); } else { b.disabled=false; } })
+      .catch(function(e){ st.textContent='发送失败：'+e.message; b.disabled=false; });
+  });
+})();
+</script>'''
+    else:
+        email_form = ('<form class="card form" id="email" method="post" action="/profile/email"><h3>修改邮箱</h3>'
+                      '<p class="muted" style="font-size:12px">邮件验证码尚未配置，暂时仍用当前密码直接修改邮箱。</p>'
+                      '<label>新邮箱<input name="email" type="email" value="%s"></label>'
+                      '<label>当前密码<input type="password" name="password" required></label>'
+                      '<button class="btn" type="submit">保存邮箱</button></form>' % esc_html(u['email'] or ''))
     html = ('<h2 class="pagetitle">编辑资料</h2>'
+
             '<form class="card form" method="post"><h3>个人资料</h3>'
             '<div class="row2"><label>昵称<input name="nickname" maxlength="40" value="%s"></label>'
             '<label>所在城市<input name="city" maxlength="40" value="%s"></label></div>'
@@ -5144,10 +5490,7 @@ def profile_edit():
             '<div class="rowhead">%s<span class="muted">建议正方形图片</span></div>'
             '<label>上传新头像（png/jpg/jpeg/webp）<input type="file" name="file" accept="image/*" required></label>'
             '<button class="btn" type="submit">上传头像</button></form>'
-            '<form class="card form" method="post" action="/profile/email"><h3>修改邮箱</h3>'
-            '<label>新邮箱<input name="email" type="email" value="%s"></label>'
-            '<label>当前密码<input type="password" name="password" required></label>'
-            '<button class="btn" type="submit">保存邮箱</button></form>'
+            '%s'
             '<div class="card"><h3>快捷入口</h3><div class="chips"><a class="chip" href="/favorites">我的收藏</a>'
             '<a class="chip" href="/following">我的关注</a><a class="chip" href="/profile/export">导出个人数据</a>'
             '<a class="chip" href="/daily">每日任务</a><a class="chip" href="/shop">积分商城</a><a class="chip" href="/certificate">飞行证书</a>'
@@ -5159,7 +5502,7 @@ def profile_edit():
                ' selected' if u['cover_color'] == '#2e8b57' else '', ' selected' if u['cover_color'] == '#b8860b' else '',
                ' selected' if u['cover_color'] == '#7b3fa0' else '',
                ' checked' if u['privacy_flights'] else '',
-               int(u['monthly_goal'] or 0), avhtml, esc_html(u['email'] or '')))
+               int(u['monthly_goal'] or 0), avhtml, email_form))
     return render(html, '编辑资料')
 
 
@@ -6019,6 +6362,7 @@ drawSeat();
 @app.route('/changelog')
 def changelog_page():
     versions = [
+        ('v4.3', '2026-12-30', '新增邮箱验证码（Brevo HTTPS API）：注册、忘记密码、修改邮箱均可用 6 位邮箱验证码；管理后台新增「邮件设置」/admin/mail，可配置 Brevo API Key、已验证发件邮箱并测试发信。PythonAnywhere 免费账户禁止 SMTP，因此不使用 Gmail SMTP。邮件服务配置前保留原验证信息兜底，配置后自动切换；注册邮箱改为必填。登录仍然不需要验证码。功能数更新为 309 项。'),
         ('v4.2', '2026-12-30', '从外部网站迁入不重叠的航空运行功能：机身档案（按注册号查航司/机型/Mode-S/实拍，数据来自 ADS-B DB 与 Planespotters）、拍机墙（照片上传 + 管理员审核 + 我的上传）、签派系统（SimBrief 同步、自定义航司抬头、放行单编号、二维码核验、机长手写签名、打印/存为 PDF、TXT 下载、我的放行单）；首页新增 CAAC 安全飞行天数与北京时间。登录注册、考核中心、连飞活动/公告、机队/航线/关于等重叠功能未重复迁入。功能数更新为 308 项。'),
         ('v4.1', '2026-12-30', '调整验证信息流程：登录不再要求验证信息，也不需要强制设置；验证信息只用于注册和忘记密码（忘记密码仍要求呼号 + 验证信息 + 人机验证）。老账号可登录后在个人中心补设；管理员仍可在成员主页重置验证信息。'),
         ('v4.0', '2026-12-30', '登录安全升级：新增登录验证信息（密保）——注册必填 4–20 位验证信息；登录需密码 + 验证信息 + 人机验证；老账号登录后强制设置；忘记密码仅可用验证信息重置，取消邮箱后四位与默认 chyip 的不安全找回方式；管理员可在成员主页重置验证信息。功能数更新为 304 项。'),
@@ -6053,12 +6397,13 @@ def faq_page():
         ('积分怎么获得？', '每日签到、提交飞行记录、确认航线任务、发布涂装、发讨论/回复、报名连飞活动都能获得积分，具体规则见「积分明细」页。'),
         ('飞行记录怎么导出？', '在「个人中心」点击「导出飞行日志 CSV」，或在 /flights/export 直接下载。'),
         ('为什么航图打不开？', '航图是直接加载网络上的大图，需要几秒到几十秒。请等待加载提示消失；如果还是失败，可以点「新窗口打开原图」。'),
-        ('怎样改密码？', '登录后在个人中心，底部有「修改密码」；忘记密码可以在登录页点「忘记密码」，需填写验证信息和新密码。'),
-        ('忘记验证信息怎么办？', '忘记验证信息时无法自行重置，请联系管理员，在成员主页点「重置验证信息」；重置后需登录到个人中心→验证信息重新设置。'),
+        ('怎样改密码？', '登录后在个人中心，底部有「修改密码」；忘记密码可以在登录页点「忘记密码」，填写呼号 / 邮箱、邮箱验证码和新密码（邮件未配置时仍用验证信息）。'),
+        ('邮箱验证码收不到怎么办？', '先检查垃圾邮件箱；60 秒后可重新发送。若管理员尚未启用 Brevo，注册 / 忘记密码 / 改邮箱会暂时使用验证信息。发件邮箱还要在 Brevo Senders 里验证。'),
         ('怎么发公告或发布任务？', '只有管理员可以发布公告、游戏更新通知和飞行任务。申请成为管理员请联系董事长。'),
-        ('注册时邮箱可以留空吗？', '可以。邮箱是选填的，仅作联系/展示；找回密码使用验证信息，不再依赖邮箱。'),
+        ('注册时邮箱可以留空吗？', '不可以。现在注册必须填写真实邮箱，用于接收注册 / 忘记密码 / 修改邮箱的验证码；不再使用邮箱后四位或默认 chyip。'),
         ('为什么有些功能要登录？', '签到、飞行记录、任务确认、发帖、考试、私信等功能需要知道自己是谁，所以要求登录。'),
         ('网站收费吗？', '不收费。本航司与现实真实航司无关，不售票、不卖任何东西，仅供模拟飞行交流。'),
+        ('邮箱验证码怎么启用？', '管理员进入「管理后台 → 邮件设置」(/admin/mail)，填写 Brevo API Key 和已验证的发件邮箱并启用；保存后用测试发信确认。未启用时保留验证信息兜底。'),
     ]
     body = ''.join('<details class="faq"><summary>%s</summary><p>%s</p></details>' % (esc_html(q), esc_html(a)) for q, a in qa)
     return render('<h2 class="pagetitle">常见问题</h2><p class="pagesub">使用中可能遇到的问题</p>' + body, '常见问题')
@@ -6426,7 +6771,7 @@ def stats_page():
         return ''.join('<tr><td>%s</td><td>%d</td><td>%d</td></tr>' % (esc_html(r[0] or '—'), r[1], r[2]) for r in rows)
     rt = tbl([(r['route'], r['c'], r['s']) for r in routes_rows], '航线', '次数', '分钟')
     at = tbl([(r['ac'], r['c'], r['s']) for r in ac_rows], '机型', '次数', '分钟')
-    html = ('<h2 class="pagetitle">数据统计</h2><p class="pagesub">全站数据概览 · 本站现有 308 项功能</p>'
+    html = ('<h2 class="pagetitle">数据统计</h2><p class="pagesub">全站数据概览 · 本站现有 309 项功能</p>'
             '<section class="stats">' + st + '</section>'
             '<div class="card"><h3>近 6 个月全站飞行分钟</h3>' + chart + '</div>'
             '<div class="two-col"><div class="card"><h3>最热门航线</h3><table class="tbl"><thead><tr><th>航线</th><th>次数</th><th>分钟</th></tr></thead><tbody>' + rt + '</tbody></table></div>'
@@ -6859,11 +7204,23 @@ def profile_email():
     db = get_db()
     email = request.form.get('email', '').strip().lower()[:80]
     pw = request.form.get('password', '')
+    email_code = (request.form.get('email_code') or '').strip()
+    mr = _mail_ready()
     if not verify_password(pw, u['password_hash']):
         flash('当前密码不正确', 'warn')
-    elif email and not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', email):
+    elif mr and not email:
+        flash('请输入新邮箱', 'warn')
+    elif mr and not _EMAIL_RE.match(email):
         flash('邮箱格式不正确', 'warn')
-    elif email and db.execute('SELECT 1 FROM users WHERE email=? AND id<>?', (email, u['id'])).fetchone():
+    elif mr and db.execute('SELECT 1 FROM users WHERE email=? AND id<>?', (email, u['id'])).fetchone():
+        flash('该邮箱已被使用', 'warn')
+    elif mr and not email_code:
+        flash('请输入邮箱验证码', 'warn')
+    elif mr and not _email_code_check(email, 'email', email_code):
+        flash('邮箱验证码不正确或已过期', 'warn')
+    elif (not mr) and email and not _EMAIL_RE.match(email):
+        flash('邮箱格式不正确', 'warn')
+    elif (not mr) and email and db.execute('SELECT 1 FROM users WHERE email=? AND id<>?', (email, u['id'])).fetchone():
         flash('该邮箱已被使用', 'warn')
     else:
         db.execute('UPDATE users SET email=? WHERE id=?', (email, u['id']))
@@ -9323,7 +9680,7 @@ def sitemap_page():
                    ('/guide', '新手指南'), ('/org', '组织结构'), ('/history', '航司大事记'), ('/about', '关于')]),
         ('个人与积分', [('/flights', '飞行记录'), ('/checkin', '每日签到'), ('/daily', '每日任务'), ('/lucky', '每日抽奖'),
                     ('/points', '积分明细'), ('/ranking', '排行榜'), ('/badges', '成就徽章'), ('/activity', '我的动态'),
-                    ('/apply', '晋升申请'), ('/security', '验证信息'), ('/exam', '晋升考试'), ('/exams', '考核中心'), ('/atc-exam', '管制考试'), ('/atc', '管制席位'), ('/shop', '积分商城'), ('/certificate', '飞行证书'),
+                    ('/apply', '晋升申请'), ('/security', '邮箱验证'), ('/exam', '晋升考试'), ('/exams', '考核中心'), ('/atc-exam', '管制考试'), ('/atc', '管制席位'), ('/shop', '积分商城'), ('/certificate', '飞行证书'),
                     ('/favorites', '我的收藏'), ('/following', '我的关注'), ('/profile/export', '导出个人数据')]),
         ('飞行工具', [('/dispatch', '签派系统'), ('/aircraft-reg', '机身档案'), ('/spotter', '拍机墙'), ('/flightplan', '飞行计划'), ('/fuelcalc', '燃油计算'), ('/windcalc', '风分量'), ('/units', '单位换算'),
                    ('/worldclock', '世界时钟'), ('/boardingpass', '电子登机牌'), ('/weather', '基地天气'), ('/randomroute', '随机航线'),
@@ -10530,8 +10887,8 @@ def post_edit(pid):
 
 FEATURE_HELP = [
     ('一、账号与个人', [
-        ('注册 / 登录', '在「注册」页填写 CHY 开头的呼号（如 CHY123）、密码、验证信息（4–20 位，必填且请牢记），可选邮箱和邀请码；注册后默认「成员」。登录用呼号或邮箱 + 密码。'),
-        ('忘记密码', '登录页点「忘记密码」，填写呼号、验证信息和验证码重置。若账号未设置验证信息或忘记验证信息，请联系管理员重置。'),
+        ('注册 / 登录', '在「注册」页填写 CHY 开头的呼号（如 CHY123）、必填邮箱、密码和邀请码；邮件服务启用后，注册需填写邮箱验证码（6 位、10 分钟有效）；未启用时暂用 4–20 位验证信息兜底。注册后默认「成员」。登录用呼号或邮箱 + 密码。'),
+        ('忘记密码', '登录页点「忘记密码」，填写呼号 / 注册邮箱；邮件服务启用后用邮箱验证码 + 新密码重置，未启用时仍用验证信息。验证码错误/过期可重新发送。'),
         ('编辑资料', '「我的」→「编辑资料」：改昵称、城市、最爱机型、所属分公司、个人简介、个人签名、月度飞行目标。'),
         ('头像上传', '编辑资料页「头像」卡片上传 png/jpg/jpeg/webp 图片，会显示在个人中心、成员列表和成员主页。'),
         ('修改邮箱', '编辑资料页「修改邮箱」填新邮箱和当前密码，确认后保存。'),
@@ -10705,7 +11062,7 @@ FEATURE_HELP.append(('九、官方平台连接', [
 ]))
 FEATURE_HELP.append(('十、安全加固（脚本登录拦截 / DDoS 防护）', [
     ('禁止脚本登录', '登录与注册需要完成算术人机验证，且由页面脚本计算隐藏校验值并校验来源（同站提交）；非浏览器 User-Agent 的登录/注册请求会被拒绝。同一 IP 10 分钟内失败 5 次将锁定登录 10 分钟。旧登录会话已统一失效，需重新验证。登录状态保持到退出登录或关闭浏览器。'),
-    ('验证信息（忘记密码用）', '验证信息只用于注册和忘记密码，登录不需要。注册时必填 4–20 位（不含空格）；忘记密码需填写验证信息 + 人机验证；不再使用邮箱后四位/默认 chyip。老账号可登录后在「个人中心 → 验证信息」补设；管理员可在成员主页「重置验证信息」。'),
+    ('邮箱验证码（过渡期间保留验证信息）', '邮件服务未启用时，注册 / 忘记密码 / 改邮箱仍使用 4–20 位验证信息（注册必填）；启用 Brevo 后自动切换为邮箱验证码，验证信息不再使用。登录始终不需要验证码。'),
     ('请求限流', '全站每分钟请求上限、每 IP 每分钟 180 次上限；登录、注册、上传、发帖、评论等敏感接口单独限流，超限返回 429 并提示稍后再试。'),
     ('基础防护', '限制请求体最大 8MB、URL 最大 2000 字符，响应带 X-Content-Type-Options、X-Frame-Options、Referrer-Policy 等安全头。'),
     ('说明', '应用层防护可拦住绝大多数脚本与高频请求；遭遇大流量 DDoS 时仍建议在域名前加 Cloudflare 等 CDN/WAF 清洗。'),
@@ -10762,6 +11119,15 @@ FEATURE_HELP.append(('十七、运行动态展示', [
 ]))
 
 
+FEATURE_HELP.append(('十八、邮箱验证码（Brevo API）', [
+    ('用途', '注册、忘记密码、修改邮箱使用 6 位邮箱验证码；验证码 10 分钟有效，同一邮箱 60 秒内不可重复发送；登录仍不需要验证码。'),
+    ('配置入口', '管理员进入「管理后台 → 邮件设置」或访问 /admin/mail，填写 Brevo API Key、已在 Brevo Senders 验证的发件邮箱和发件人名称，勾选启用；可用测试发信验证。'),
+    ('为什么不走 SMTP', 'PythonAnywhere 免费账户禁止 SMTP 出站，Gmail 也没有单独的 SMTP 开关；因此使用 Brevo 的 HTTPS API，避免 SMTP 限制。'),
+    ('过渡与兜底', '邮件服务未配置完整时，注册 / 忘记密码 / 改邮箱仍使用原有验证信息；配置并启用后自动切换到邮箱验证码，无需改数据。注册时邮箱必填。'),
+    ('管理员操作', '发件邮箱必须先在 Brevo 验证；API Key 保存在后台，不在页面显示明文；修改邮箱需要当前密码 + 新邮箱验证码；忘记验证码或收不到可联系管理员。'),
+]))
+
+
 @app.route('/features')
 def features_page():
     u = current_user()
@@ -10777,7 +11143,7 @@ def features_page():
                        % (esc_html(n), how) for n, how in items)
         cards.append('<div class="card"><h3>%s</h3>%s</div>' % (esc_html(cat), rows))
     html = ('<h2 class="pagetitle">功能帮助</h2>'
-            '<p class="pagesub">本站目前共有 <b>308</b> 项功能 · 下面是各项功能的使用方法</p>'
+            '<p class="pagesub">本站目前共有 <b>309</b> 项功能 · 下面是各项功能的使用方法</p>'
             '<div class="card"><p class="muted">用页面右上角的「三条扛」菜单或手机底部导航进入各功能。'
             '遇到问题可在「帮助中心」反馈。</p></div>'
             + ''.join(cards))
