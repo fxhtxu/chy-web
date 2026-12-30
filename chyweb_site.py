@@ -24,6 +24,8 @@ app = Flask(__name__)
 app.secret_key = os.environ.get('CHY_SECRET', 'chy-group-2026-secret-key')
 app.config['MAX_CONTENT_LENGTH'] = 8 * 1024 * 1024
 SESSION_VERSION = 2
+SITE_URL = os.environ.get('CHY_SITE_URL', 'https://chygroup.pythonanywhere.com').rstrip('/')
+BRAND_NAME = 'CHYFLY'
 # 用 gunicorn 部署：gunicorn -w 2 -b 0.0.0.0:5001 chyweb_site:app
 # 生产可设置 CHY_SECRET / CHY_DB 环境变量
 
@@ -209,6 +211,34 @@ CREATE TABLE IF NOT EXISTS mail_settings (
     ej_private TEXT,
     enabled INTEGER DEFAULT 0,
     updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS badge_unlocks (
+    user_id INTEGER NOT NULL,
+    code TEXT NOT NULL,
+    unlocked_at TEXT,
+    email_sent INTEGER DEFAULT 0,
+    rewarded INTEGER DEFAULT 0,
+    PRIMARY KEY (user_id, code)
+);
+CREATE TABLE IF NOT EXISTS app_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT
+);
+CREATE TABLE IF NOT EXISTS staff_applications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    position TEXT NOT NULL,
+    reason TEXT,
+    status TEXT DEFAULT '待审核',
+    slot1 TEXT,
+    slot2 TEXT,
+    chosen_time TEXT,
+    token TEXT UNIQUE,
+    created_at TEXT NOT NULL,
+    invited_at TEXT,
+    chosen_at TEXT,
+    reviewed_at TEXT,
+    reviewed_by INTEGER
 );
 CREATE TABLE IF NOT EXISTS flights (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1610,6 +1640,7 @@ def user_badges(uid):
     n_forum = (db.execute('SELECT COUNT(*) c FROM forum_threads WHERE user_id=?', (uid,)).fetchone()['c'] +
                db.execute('SELECT COUNT(*) c FROM forum_replies WHERE user_id=?', (uid,)).fetchone()['c'])
     n_ev = db.execute('SELECT COUNT(*) c FROM event_signups WHERE user_id=?', (uid,)).fetchone()['c']
+    n_disp = db.execute('SELECT COUNT(*) c FROM dispatch_releases WHERE user_id=?', (uid,)).fetchone()['c']
     urow = db.execute('SELECT points FROM users WHERE id=?', (uid,)).fetchone()
     pts = int((urow['points'] if urow else 0) or 0)
     defs = [
@@ -1622,9 +1653,92 @@ def user_badges(uid):
         ('checkin_7', '全勤打卡', '累计签到 7 天', n_ck >= 7, n_ck, 7),
         ('forum_star', '论坛新星', '发布 3 条讨论或回复', n_forum >= 3, n_forum, 3),
         ('event_goer', '活动参与者', '报名 1 场连飞活动', n_ev >= 1, n_ev, 1),
+        ('first_dispatch', '初次放行', '签发第一份签派单', n_disp >= 1, n_disp, 1),
         ('points_200', '积分达人', '累计获得 200 积分', pts >= 200, pts, 200),
     ]
     return [dict(code=c, name=n, desc=d, earned=e, cur=cur, target=t) for c, n, d, e, cur, t in defs]
+
+
+def _app_meta_get(key, default=''):
+    try:
+        row = get_db().execute('SELECT value FROM app_meta WHERE key=?', (key,)).fetchone()
+        return row['value'] if row else default
+    except Exception:
+        return default
+
+
+def _badge_unlock_sync(uid):
+    """记录已解锁徽章；首次放行奖励 1000 积分，解锁后发 CHYFLY 邮件。"""
+    db = get_db()
+    u = db.execute('SELECT email FROM users WHERE id=?', (uid,)).fetchone()
+    if not u:
+        return
+    for b in user_badges(uid):
+        if not b['earned']:
+            continue
+        row = db.execute('SELECT email_sent,rewarded FROM badge_unlocks WHERE user_id=? AND code=?',
+                         (uid, b['code'])).fetchone()
+        if not row:
+            db.execute('INSERT OR IGNORE INTO badge_unlocks(user_id,code,unlocked_at,email_sent,rewarded) VALUES(?,?,?,0,0)',
+                       (uid, b['code'], now_str()))
+            row = db.execute('SELECT email_sent,rewarded FROM badge_unlocks WHERE user_id=? AND code=?',
+                             (uid, b['code'])).fetchone()
+            if b['code'] == 'first_dispatch' and row and not row['rewarded']:
+                add_points(uid, 1000, '成就奖励：初次放行')
+                db.execute('UPDATE badge_unlocks SET rewarded=1 WHERE user_id=? AND code=?',
+                           (uid, 'first_dispatch'))
+                db.commit()
+                row = db.execute('SELECT email_sent,rewarded FROM badge_unlocks WHERE user_id=? AND code=?',
+                                 (uid, b['code'])).fetchone()
+        if not row or row['email_sent']:
+            continue
+        if not _mail_ready():
+            continue
+        if not _user_email_address(uid):
+            db.execute('UPDATE badge_unlocks SET email_sent=1 WHERE user_id=? AND code=?', (uid, b['code']))
+            db.commit()
+            continue
+        body = ('<p style="margin:0 0 12px;font-size:15px;line-height:1.6">恭喜达成成就「<b>%s</b>」——%s。</p>'
+                % (esc_html(b['name']), esc_html(b['desc'])))
+        if b['code'] == 'first_dispatch':
+            body += '<p style="margin:0 0 12px;font-size:15px;line-height:1.6">奖励 <b>1000 积分</b>已存入你的账户。</p>'
+        url = SITE_URL + ('/dispatch' if b['code'] == 'first_dispatch' else '/badges')
+        ok, msg = _send_email_to_user(uid, '成就解锁：' + b['name'], '成就解锁：' + b['name'],
+                                      body, url, '查看详情')
+        if ok:
+            db.execute('UPDATE badge_unlocks SET email_sent=1 WHERE user_id=? AND code=?', (uid, b['code']))
+            db.commit()
+    db.commit()
+
+
+@app.before_request
+def _badge_email_tick():
+    try:
+        if request.endpoint == 'static':
+            return
+        uid = session.get('uid')
+        if not uid:
+            return
+        now = int(time.time())
+        if now - int(session.get('badge_sync_ts') or 0) < 60:
+            return
+        session['badge_sync_ts'] = now
+        _badge_unlock_sync(uid)
+    except Exception:
+        pass
+
+
+def _backfill_badge_unlocks():
+    db = get_db()
+    if db.execute("SELECT 1 FROM app_meta WHERE key='badge_unlocks_v1'").fetchone():
+        return
+    for u in db.execute('SELECT id FROM users').fetchall():
+        for b in user_badges(u['id']):
+            if b['earned'] and b['code'] != 'first_dispatch':
+                db.execute('INSERT OR IGNORE INTO badge_unlocks(user_id,code,unlocked_at,email_sent,rewarded) VALUES(?,?,?,1,0)',
+                           (u['id'], b['code'], now_str()))
+    db.execute("INSERT OR REPLACE INTO app_meta(key,value) VALUES('badge_unlocks_v1','1')")
+    db.commit()
 
 
 # ==========================================================================
@@ -1678,7 +1792,7 @@ def home():
   tick(); setInterval(tick,30000);
 })();
 </script>
-<div class="card" style="text-align:center;margin-top:14px">本站目前共有 <b>309</b> 项功能 · <a href="/features"><b>功能帮助与使用说明 →</b></a></div>
+<div class="card" style="text-align:center;margin-top:14px">本站目前共有 <b>311</b> 项功能 · <a href="/features"><b>功能帮助与使用说明 →</b></a></div>
 <section class="stats">
 <div class="card stat"><div class="num">{{ n_user }}</div><div class="lbl">成员</div></div>
 <div class="card stat"><div class="num">{{ n_task }}</div><div class="lbl">执飞任务</div></div>
@@ -1765,6 +1879,72 @@ def _mail_ready():
     return bool((s['api_key'] or '').strip() and (s['sender_email'] or '').strip())
 
 
+def _email_html(title, body_html, action_url='', action_label='查看详情', plain_footer=True):
+    """CHYFLY 卡片式邮件外壳（内联样式，适配 Gmail / 手机邮箱）。"""
+    action = ''
+    if action_url:
+        action = ('<div style="margin:22px 0 4px"><a href="%s" style="display:inline-block;background:#111;color:#fff;'
+                  'text-decoration:none;padding:11px 20px;border-radius:10px;font-size:14px;font-weight:700">%s</a></div>'
+                  % (esc_html(action_url), esc_html(action_label or '查看详情')))
+    footer = ('<p style="margin:0">请登录 <a href="%s/" style="color:#0071e3;text-decoration:none">%s 官网</a> 查看详情。'
+              '若对结果有疑问，可通过 <a href="%s/help" style="color:#0071e3;text-decoration:none">帮助中心</a> 联系管理员。</p>'
+              % (SITE_URL, BRAND_NAME, SITE_URL)) if plain_footer else ''
+    html = (
+        '<div style="margin:0;padding:28px 12px;background:#f5f5f7;'
+        'font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',\'PingFang SC\',\'Microsoft YaHei\',sans-serif;'
+        'color:#1d1d1f">'
+        '<div style="max-width:560px;margin:0 auto">'
+        '<div style="font-size:26px;line-height:1.2;font-weight:800;letter-spacing:.5px;color:#111;padding:0 4px 16px">%s</div>'
+        '<div style="background:#fff;border:1px solid #e9e9ee;border-radius:18px;padding:26px 24px">'
+        '<h2 style="margin:0 0 18px;font-size:20px;line-height:1.4;color:#111;font-weight:800">%s</h2>'
+        + body_html + action +
+        '<div style="border-top:1px solid #ececf0;margin-top:24px;padding-top:16px;font-size:12px;line-height:1.7;color:#8a8a94">%s</div>'
+        '</div>'
+        '<div style="text-align:center;font-size:11px;line-height:1.7;color:#9a9aa3;padding:18px 10px 0">'
+        '© 2026 CHYFLY - All rights reserved<br>此邮件由系统自动发送，请勿直接回复</div>'
+        '</div></div>') % (BRAND_NAME, esc_html(title), footer)
+    return html
+
+
+def _user_email_address(uid):
+    try:
+        row = get_db().execute('SELECT email FROM users WHERE id=?', (uid,)).fetchone()
+    except Exception:
+        return ''
+    em = (row['email'] if row else '') or ''
+    em = em.strip().lower()
+    if not em or not _EMAIL_RE.match(em) or em.endswith('@chy.example') or em.endswith('@chy.local'):
+        return ''
+    return em
+
+
+def _send_email_to_user(uid, subject, title, body_html, action_url='', action_label='查看详情', plain=''):
+    if not _mail_ready():
+        return False, '邮件服务尚未配置'
+    em = _user_email_address(uid)
+    if not em:
+        return False, '用户未绑定可用邮箱'
+    if not (subject or '').startswith(BRAND_NAME):
+        subject = BRAND_NAME + ' · ' + (subject or '通知')
+    text = plain or (title + '\n\n' + re.sub(r'<[^>]+>', '', body_html or '') + '\n\n' + SITE_URL)
+    return _mail_send(em, subject, text, _email_html(title, body_html, action_url, action_label))
+
+
+def _send_application_result(uid, kind, position, approved, path='/apply'):
+    state = '已通过' if approved else '未通过'
+    title = '%s%s' % (kind, state)
+    if approved:
+        body = ('<p style="margin:0 0 12px;font-size:15px;line-height:1.6">你好：</p>'
+                '<p style="margin:0 0 12px;font-size:15px;line-height:1.6">你申请的「<b>%s</b>」%s，欢迎加入 CHYFLY。</p>'
+                % (esc_html(kind), state))
+    else:
+        body = ('<p style="margin:0 0 12px;font-size:15px;line-height:1.6">你好：</p>'
+                '<p style="margin:0 0 12px;font-size:15px;line-height:1.6">你申请的「<b>%s</b>」%s，感谢你的参与，请继续努力。</p>'
+                % (esc_html(kind), state))
+    return _send_email_to_user(uid, 'CHYFLY · ' + title, title, body,
+                               SITE_URL + path, '查看申请')
+
+
 def _mail_send(to_email, subject, text, html=''):
     import urllib.request, urllib.error
     s = _mail_settings()
@@ -1783,8 +1963,8 @@ def _mail_send(to_email, subject, text, html=''):
             'accessToken': (s['ej_private'] or '').strip(),
             'template_params': {
                 'to_email': to_email, 'subject': subject, 'message': text,
-                'from_name': (s['sender_name'] or 'CHY国际航空集团').strip(),
-                'html': html or '',
+                'from_name': (s['sender_name'] or BRAND_NAME).strip(),
+                'html': html or _email_html('CHYFLY 通知', '<p>' + esc_html(text).replace('\n', '<br>') + '</p>'),
             },
         }
         req = urllib.request.Request(
@@ -1807,11 +1987,11 @@ def _mail_send(to_email, subject, text, html=''):
         except Exception:
             return False, '无法连接 EmailJS 发信服务，请稍后重试'
     payload = {
-        'sender': {'name': (s['sender_name'] or 'CHY国际航空集团').strip(), 'email': (s['sender_email'] or '').strip().lower()},
+        'sender': {'name': (s['sender_name'] or BRAND_NAME).strip(), 'email': (s['sender_email'] or '').strip().lower()},
         'to': [{'email': to_email}],
         'subject': subject,
         'textContent': text,
-        'htmlContent': html or ('<div style="font-family:-apple-system,PingFang SC,sans-serif"><p>' + esc_html(text).replace('\n', '<br>') + '</p></div>'),
+        'htmlContent': html or _email_html('CHYFLY 通知', '<p>' + esc_html(text).replace('\n', '<br>') + '</p>'),
     }
     req = urllib.request.Request(
         'https://api.brevo.com/v3/smtp/email',
@@ -1852,15 +2032,15 @@ def _email_code_issue(email, purpose):
     db.commit()
     labels = {'register': '注册', 'reset': '找回密码', 'email': '修改邮箱'}
     label = labels.get(purpose, '身份')
-    subject = 'CHY国际航空集团 · %s验证码' % label
-    text = ('你的 CHY 国际航空集团%s验证码是：%s\n\n'
-            '验证码 10 分钟内有效，请勿转发给他人。\n如果这不是你本人的操作，请忽略本邮件。\n\nCHY国际航空集团') % (label, code)
-    html = ('<div style="font-family:-apple-system,PingFang SC,sans-serif;color:#1d1d1f;line-height:1.6">'
-            '<h2 style="color:#0071e3;margin:0 0 12px">CHY国际航空集团</h2>'
-            '<p>你的 <b>%s</b> 验证码是：</p>'
-            '<div style="font-size:30px;font-weight:800;letter-spacing:5px;background:#f5f5f7;border-radius:12px;padding:14px 18px;display:inline-block;margin:6px 0 12px">%s</div>'
-            '<p style="color:#6e6e73;font-size:13px">验证码 10 分钟内有效，请勿转发给他人。<br>如果这不是你本人的操作，请忽略本邮件。</p>'
-            '</div>') % (esc_html(label), code)
+    subject = 'CHYFLY · %s验证码' % label
+    text = ('你的 CHYFLY %s验证码是：%s\n\n'
+            '验证码 10 分钟内有效，请勿转发给他人。\n如果这不是你本人的操作，请忽略本邮件。\n\nCHYFLY') % (label, code)
+    body_html = ('<p style="margin:0 0 14px;font-size:15px;line-height:1.6">你正在进行%s操作。</p>'
+                 '<p style="margin:0 0 12px;font-size:15px;line-height:1.6">你的验证码如下，10 分钟内有效：</p>'
+                 '<div style="font-size:32px;font-weight:800;letter-spacing:6px;background:#f5f5f7;border-radius:12px;padding:16px 18px;display:inline-block;margin:4px 0 14px;color:#111">%s</div>'
+                 '<p style="margin:0;font-size:13px;color:#6e6e73;line-height:1.7">若非本人操作，请忽略此邮件。请勿将验证码转发给他人。</p>'
+                 % (esc_html(label), esc_html(code)))
+    html = _email_html('%s验证码' % label, body_html, plain_footer=False)
     ok, msg = _mail_send(email, subject, text, html)
     if not ok:
         db.execute('UPDATE email_codes SET used=1 WHERE email=? AND purpose=? AND used=0', (email, purpose))
@@ -2009,7 +2189,7 @@ def admin_mail_page():
                  '<option value="emailjs"%s>EmailJS（邮箱注册 + Gmail 授权，不需要手机号）</option>'
                  '</select></label>' % (brevo_sel, ej_sel))
     parts.append('<label>发件人名称<input name="sender_name" value="%s" maxlength="60"></label>' %
-                 esc_html(s['sender_name'] if s and s['sender_name'] else 'CHY国际航空集团'))
+                 esc_html(s['sender_name'] if s and s['sender_name'] else BRAND_NAME))
     parts.append('<div id="brevoFields" style="margin-top:8px">'
                  '<h3>Brevo API</h3>'
                  '<p class="muted" style="font-size:12px">Brevo → SMTP &amp; API → API Keys 创建 key；Senders 中验证发件邮箱。'
@@ -2054,8 +2234,8 @@ def admin_mail_test():
     if not _mail_ready():
         flash('请先保存并启用邮件发信配置', 'warn')
     else:
-        ok, msg = _mail_send(to, 'CHY国际航空集团 · 发信测试',
-                             '这是一封来自 CHY 官网的测试邮件。\n如果你收到这封邮件，说明邮件发信配置成功。')
+        ok, msg = _mail_send(to, 'CHYFLY · 发信测试',
+                             '这是一封来自 CHYFLY 官网的测试邮件。\n如果你收到这封邮件，说明邮件发信配置成功。')
         flash(('测试邮件已发送，请查收' if ok else ('测试发送失败：' + msg)), 'ok' if ok else 'warn')
     return redirect(url_for('admin_mail_page'))
 
@@ -3380,7 +3560,7 @@ def help_page():
 def about_page():
     html = '''<h2 class="pagetitle">关于 CHY国际航空集团</h2>
 <div class="card"><h3>集团简介</h3><p>CHY国际航空集团（CHY International Airlines Group）是 <b>CTY 垂天云集团</b> 旗下公司，面向 RFS（Real Flight Simulator）的虚拟航司与连飞组织，主基地武汉天河机场（ZHHH），副基地成都双流机场（ZUUU），另有厦门高崎（ZSAM）、成都天府（ZUTF）基地。</p>
-<p class="muted">本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</p><p class="muted">本站目前共有 <b>309</b> 项功能 · <a href="/features">查看功能帮助</a></p></div>
+<p class="muted">本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</p><p class="muted">本站目前共有 <b>311</b> 项功能 · <a href="/features">查看功能帮助</a></p></div>
 <div class="two-col"><div class="card"><h3>联系我们</h3><ul class="kv">
 <li><span>QQ群</span><b>468838846</b></li><li><span>QQ群</span><b>721101069</b></li>
 <li><span>技术对接</span><b>CHY9921</b></li></ul></div>
@@ -4134,7 +4314,7 @@ def profile_page():
             '<div class="prog"><i style="width:%d%%"></i></div><p class="muted" style="font-size:12.5px">%s</p>'
             '<div class="chips" style="margin-top:10px"><a class="chip" href="/profile/edit">编辑资料</a>'
             '<a class="chip" href="/checkin">每日签到</a><a class="chip" href="/points">积分明细</a><a class="chip" href="/daily">每日任务</a><a class="chip" href="/shop">积分商城</a><a class="chip" href="/certificate">飞行证书</a>'
-            '<a class="chip" href="/apply">晋升申请</a><a class="chip" href="/security">邮箱验证</a><a class="chip" href="/atc-exam">管制考试</a><a class="chip" href="/activity">我的动态</a>'
+            '<a class="chip" href="/apply">晋升申请</a><a class="chip" href="/staff-apply">职员申请</a><a class="chip" href="/security">邮箱验证</a><a class="chip" href="/atc-exam">管制考试</a><a class="chip" href="/activity">我的动态</a>'
             '<a class="chip" href="/badges">成就徽章</a><a class="chip" href="/flightplan">飞行计划</a>'
             '<a class="chip" href="/flights/export">导出飞行日志 CSV</a><a class="chip" href="/messages">私信</a><a class="chip" href="/favorites">我的收藏</a><a class="chip" href="/following">我的关注</a><a class="chip" href="/profile/export">导出个人数据</a>'
             '<a class="chip" href="/invite">邀请好友</a><a class="chip" href="/monthly">月度报告</a><a class="chip" href="/calendar">飞行日历</a><a class="chip" href="/card">个人名片</a></div></div>'
@@ -4199,6 +4379,7 @@ def tools_page():
             ('/points', '积分明细', '积分流水、筛选和转赠'),
             ('/shop', '积分商城', '用积分兑换头衔'),
             ('/apply', '晋升申请', '申请职位晋升'),
+            ('/staff-apply', '职员申请', '申请职员岗位、查看面试邀请'),
             ('/exam', '晋升考试', '答对 8/11 题可申请晋升'),
             ('/exams', '考核中心', 'C级基础理论/B级应急程序；80分及格，达标自动晋升'),
             ('/atc-exam', '管制考试', '100题·90分及格·语音通话面试'),
@@ -5381,6 +5562,7 @@ def admin_page():
             '<a class="chip" href="/admin/feed">全站动态</a>'
             '<a class="chip" href="/admin/members">成员搜索</a>'
             '<a class="chip" href="/admin/mail">邮件设置</a>'
+            '<a class="chip" href="/admin/staff">职员面试</a>'
             '<a class="chip" href="/admin/bulk">批量操作</a>'
             '<a class="chip" href="/admin/logs">操作日志</a>'
             '<a class="chip" href="/admin/reports">举报记录</a>'
@@ -5847,6 +6029,7 @@ def activity_page():
 
 
 APPLY_POSITIONS = [('学员', 0), ('副驾驶', 50), ('机长', 200), ('导航员', 50)]
+STAFF_POSITIONS = ['签派员', '乘务员', '机务', '地勤', '客服', '运行控制', '市场/宣传']
 
 
 @app.route('/apply', methods=['GET', 'POST'])
@@ -5927,13 +6110,231 @@ def admin_apply(aid, action):
         admin_log('通过晋升申请：%s' % a['position'], a['username'] if 'username' in a.keys() else a['user_id'])
         db.commit()
         flash('已通过 %s 的 %s 申请' % (a['username'], a['position']), 'ok')
+        try:
+            _send_application_result(a['user_id'], '晋升申请', a['position'], True, '/apply')
+        except Exception:
+            pass
     else:
         db.execute("UPDATE applications SET status='已拒绝', reviewed_at=? WHERE id=?", (now_str(), aid))
         notify(a['user_id'], '你的职位晋升申请（%s）未通过' % a['position'], '/apply')
         admin_log('拒绝晋升申请：%s' % a['position'], a['user_id'])
         db.commit()
         flash('已拒绝该申请', 'ok')
+        try:
+            _send_application_result(a['user_id'], '晋升申请', a['position'], False, '/apply')
+        except Exception:
+            pass
     return redirect(url_for('admin_page'))
+
+
+def _staff_admin_ids():
+    db = get_db()
+    return [r['id'] for r in db.execute("SELECT id FROM users WHERE is_admin=1 OR role IN ('董事长','副董事长','管理员')").fetchall()]
+
+
+def _staff_send_invite(row):
+    link = SITE_URL + '/staff/interview/' + (row['token'] or '')
+    body = ('<p style="margin:0 0 12px;font-size:15px;line-height:1.6">你好 %s：</p>'
+            '<p style="margin:0 0 12px;font-size:15px;line-height:1.6">我们已收到你的职员申请，想约你做一次线上面试。以下两个时间请任选一个方便的：</p>'
+            '<p style="margin:0 0 12px;font-size:15px;line-height:1.8"><b>1.</b> %s<br><b>2.</b> %s</p>'
+            '<p style="margin:0 0 12px;font-size:15px;line-height:1.6">请点击下面的按钮选择面试时间；面试完成后我们才会给出审核结论，感谢你的耐心配合。</p>'
+            % (esc_html(row['username'] or ''), esc_html(row['slot1'] or ''), esc_html(row['slot2'] or '')))
+    return _send_email_to_user(row['user_id'], '职员申请面试邀请', '职员申请面试邀请', body,
+                               link, '选择面试时间')
+
+
+@app.route('/staff-apply', methods=['GET', 'POST'])
+@login_required
+def staff_apply_page():
+    db = get_db(); u = current_user()
+    if request.method == 'POST':
+        pos = (request.form.get('position') or '').strip()
+        reason = (request.form.get('reason') or '').strip()[:500]
+        if pos not in STAFF_POSITIONS:
+            flash('请选择要申请的职员岗位', 'warn')
+        elif db.execute("SELECT 1 FROM staff_applications WHERE user_id=? AND status IN ('待审核','已邀请面试','已确认面试')", (u['id'],)).fetchone():
+            flash('你已有进行中的职员申请，请等待管理员处理', 'warn')
+        else:
+            db.execute('INSERT INTO staff_applications(user_id,position,reason,status,created_at) VALUES(?,?,?,?,?)',
+                       (u['id'], pos, reason, '待审核', now_str()))
+            db.commit()
+            for aid in _staff_admin_ids():
+                notify(aid, '新的职员申请：%s 申请 %s' % (u['username'], pos), '/admin/staff')
+            flash('职员申请已提交，请等待管理员安排面试', 'ok')
+        return redirect(url_for('staff_apply_page'))
+    email_note = ('' if _user_email_address(u['id']) else
+                  '<div class="card"><p class="muted">当前账号未绑定可用邮箱，面试邀请邮件可能收不到，请先到个人中心修改邮箱。</p></div>')
+    rows = db.execute('SELECT * FROM staff_applications WHERE user_id=? ORDER BY id DESC LIMIT 20', (u['id'],)).fetchall()
+    items = []
+    for a in rows:
+        extra = ''
+        if a['chosen_time']:
+            extra = '<div class="muted">已选面试时间：%s</div>' % esc_html(a['chosen_time'])
+        if a['token'] and a['status'] in ('已邀请面试', '已确认面试'):
+            extra += '<div style="margin-top:6px"><a class="btn small" href="/staff/interview/%s">查看 / 选择面试时间</a></div>' % esc_html(a['token'])
+        items.append('<div class="task"><div class="muted">%s ｜ 申请：%s ｜ 状态：%s</div><div>%s</div>%s</div>'
+                     % ((a['created_at'] or '')[:16], esc_html(a['position']), esc_html(a['status']),
+                        esc_html(a['reason'] or '（未填写理由）'), extra))
+    opts = ''.join('<option value="%s">%s</option>' % (esc_html(x), esc_html(x)) for x in STAFF_POSITIONS)
+    html = ('<h2 class="pagetitle">职员申请</h2><p class="pagesub">申请加入 CHYFLY 职员团队；管理员审核后会通过邮件约你线上面试。</p>'
+            + email_note +
+            '<form class="card form" method="post"><h3>提交申请</h3>'
+            '<label>申请岗位<select name="position" required><option value="">选择岗位</option>' + opts + '</select></label>'
+            '<label>申请理由<textarea name="reason" rows="4" maxlength="500" placeholder="简单说明你的经验、可面试时间和意向"></textarea></label>'
+            '<p class="muted" style="font-size:12px">提交后管理员会安排两个面试时间，并通过邮箱发送面试邀请；请留意邮件。</p>'
+            '<button class="btn" type="submit">提交职员申请</button></form>'
+            '<div class="card"><h3>我的申请</h3>' + (''.join(items) or '<p class="muted">还没有职员申请</p>') + '</div>'
+            '<p><a class="btn ghost" href="/profile">← 返回个人中心</a></p>')
+    return render(html, '职员申请')
+
+
+@app.route('/staff/interview/<token>', methods=['GET', 'POST'])
+def staff_interview_page(token):
+    db = get_db()
+    a = db.execute('SELECT s.*, u.username FROM staff_applications s LEFT JOIN users u ON u.id=s.user_id WHERE s.token=?',
+                   (token,)).fetchone()
+    if not a:
+        return render('<div class="card"><h2>面试邀请不存在</h2><p class="muted">请检查邮件链接，或联系管理员。</p></div>', '面试邀请')
+    u = current_user()
+    if u and u['id'] != a['user_id']:
+        flash('该面试邀请不属于当前账号', 'warn')
+        return redirect(url_for('staff_apply_page'))
+    if request.method == 'POST':
+        choice = (request.form.get('time') or '').strip()
+        if a['status'] in ('已通过', '未通过'):
+            flash('该申请已结束，不能再修改面试时间', 'warn')
+        elif choice not in (a['slot1'], a['slot2']) or not choice:
+            flash('请选择面试邀请中的时间', 'warn')
+        else:
+            db.execute("UPDATE staff_applications SET chosen_time=?, status='已确认面试', chosen_at=? WHERE id=?",
+                       (choice, now_str(), a['id']))
+            db.commit()
+            notify(a['user_id'], '你已确认职员面试时间：%s' % choice, '/staff-apply')
+            body = ('<p style="margin:0 0 12px;font-size:15px;line-height:1.6">你好：</p>'
+                    '<p style="margin:0 0 12px;font-size:15px;line-height:1.6">我们已收到你选择的面试时间：<b>%s</b>。</p>'
+                    '<p style="margin:0 0 12px;font-size:15px;line-height:1.6">请在约定时间参加线上职员面试；面试完成后管理员会给出审核结论。</p>'
+                    % esc_html(choice))
+            try:
+                _send_email_to_user(a['user_id'], '面试时间已确认', '面试时间已确认', body,
+                                    SITE_URL + '/staff-apply', '查看申请')
+            except Exception:
+                pass
+            flash('已选择面试时间：%s' % choice, 'ok')
+            return redirect(url_for('staff_interview_page', token=token))
+    if a['status'] in ('已通过', '未通过'):
+        body = ('<div class="card"><h2>职员面试</h2><p>岗位：%s</p><p>状态：<b>%s</b></p>'
+                '<p class="muted">%s</p><p><a class="btn ghost" href="/staff-apply">返回职员申请</a></p></div>'
+                % (esc_html(a['position']), esc_html(a['status']),
+                   '面试结果已通过，欢迎加入 CHYFLY。' if a['status'] == '已通过' else '很遗憾，本次面试未通过。'))
+        return render(body, '面试邀请')
+    if not a['slot1'] or not a['slot2'] or a['status'] not in ('已邀请面试', '已确认面试'):
+        body = ('<div class="card"><h2>职员申请</h2><p>岗位：%s</p><p>状态：%s</p>'
+                '<p class="muted">管理员还在审核你的申请；安排面试后，这里会出现可选择的时间。</p>'
+                '<p><a class="btn ghost" href="/staff-apply">返回职员申请</a></p></div>'
+                % (esc_html(a['position']), esc_html(a['status'])))
+        return render(body, '面试邀请')
+    opts = ''.join('<option value="%s"%s>%s</option>' % (esc_html(x), ' selected' if a['chosen_time'] == x else '', esc_html(x))
+                   for x in (a['slot1'], a['slot2']) if x)
+    chosen = ('<p class="muted">你已选择：%s，可重新选择。</p>' % esc_html(a['chosen_time'])) if a['chosen_time'] else ''
+    body = ('<div class="card form"><h2>职员面试</h2><p>岗位：%s</p>%s'
+            '<form method="post"><label>选择面试时间<select name="time" required><option value="">选择时间</option>%s</select></label>'
+            '<button class="btn" type="submit">确认面试时间</button></form>'
+            '<p><a class="btn ghost" href="/staff-apply">← 返回职员申请</a></p></div>'
+            % (esc_html(a['position']), chosen, opts))
+    return render(body, '面试邀请')
+
+
+@app.route('/admin/staff')
+@admin_required
+def admin_staff_page():
+    db = get_db()
+    rows = db.execute('SELECT s.*, u.username, u.email FROM staff_applications s LEFT JOIN users u ON u.id=s.user_id ORDER BY s.id DESC LIMIT 100').fetchall()
+    items = []
+    for a in rows:
+        status = a['status'] or '待审核'
+        info = ('<div class="muted">%s ｜ %s ｜ %s ｜ %s</div>'
+                '<div><b>%s</b>：%s</div>'
+                % ((a['created_at'] or '')[:16], esc_html(a['username'] or '—'), esc_html(a['position']),
+                   esc_html(status), esc_html(a['username'] or '—'), esc_html(a['reason'] or '（未填写理由）')))
+        if a['chosen_time']:
+            info += '<div><b>已选面试时间：</b>%s</div>' % esc_html(a['chosen_time'])
+        form = ''
+        if status not in ('已通过', '未通过'):
+            form = ('<form method="post" action="/admin/staff/%d/invite" class="row2" style="margin-top:8px">'
+                    '<label>面试时间 1<input name="slot1" value="%s" placeholder="2026-12-31 21:00"></label>'
+                    '<label>面试时间 2<input name="slot2" value="%s" placeholder="2026-12-31 22:00"></label>'
+                    '<button class="btn small" type="submit">发送 / 更新面试邀请</button></form>'
+                    % (a['id'], esc_html(a['slot1'] or ''), esc_html(a['slot2'] or '')))
+        if status in ('已邀请面试', '已确认面试'):
+            form += ('<div class="actions"><form method="post" action="/admin/staff/%d/approve" style="display:inline">'
+                     '<button class="btn small" type="submit">面试通过</button></form>'
+                     '<form method="post" action="/admin/staff/%d/reject" style="display:inline">'
+                     '<button class="btn small danger" type="submit">面试未通过</button></form></div>' % (a['id'], a['id']))
+        items.append('<div class="task">' + info + form + '</div>')
+    html = ('<h2 class="pagetitle">职员申请与面试</h2><p class="pagesub">审核职员申请、安排两个面试时间并发送邀请邮件；面试后给出审核结论。</p>'
+            + (''.join(items) or '<div class="card"><p class="muted">暂无职员申请</p></div>')
+            + '<p><a class="btn ghost" href="/admin">← 返回管理后台</a></p>')
+    return render(html, '职员申请与面试')
+
+
+@app.route('/admin/staff/<int:aid>/invite', methods=['POST'])
+@admin_required
+def admin_staff_invite(aid):
+    db = get_db()
+    a = db.execute('SELECT s.*, u.username, u.email FROM staff_applications s LEFT JOIN users u ON u.id=s.user_id WHERE s.id=?',
+                   (aid,)).fetchone()
+    slot1 = (request.form.get('slot1') or '').strip()[:60]
+    slot2 = (request.form.get('slot2') or '').strip()[:60]
+    if not a:
+        flash('申请不存在', 'warn')
+    elif a['status'] in ('已通过', '未通过'):
+        flash('该申请已结束', 'warn')
+    elif not slot1 or not slot2:
+        flash('请填写两个面试时间', 'warn')
+    elif slot1 == slot2:
+        flash('两个面试时间不能相同', 'warn')
+    else:
+        token = a['token'] or secrets.token_urlsafe(18)
+        db.execute("UPDATE staff_applications SET slot1=?,slot2=?,token=?,status='已邀请面试',invited_at=?,chosen_time=NULL,chosen_at=NULL WHERE id=?",
+                   (slot1, slot2, token, now_str(), aid))
+        db.commit()
+        a = db.execute('SELECT s.*, u.username, u.email FROM staff_applications s LEFT JOIN users u ON u.id=s.user_id WHERE s.id=?',
+                       (aid,)).fetchone()
+        notify(a['user_id'], '职员申请已安排面试：%s / %s' % (slot1, slot2), '/staff-apply')
+        ok, msg = _staff_send_invite(a)
+        if ok:
+            flash('面试邀请已发送', 'ok')
+        else:
+            flash('面试时间已保存，但邀请邮件未发送：%s' % msg, 'warn')
+        admin_log('发送职员面试邀请', a['username'] or aid)
+    return redirect(url_for('admin_staff_page'))
+
+
+@app.route('/admin/staff/<int:aid>/<action>', methods=['POST'])
+@admin_required
+def admin_staff_result(aid, action):
+    if action not in ('approve', 'reject'):
+        return redirect(url_for('admin_staff_page'))
+    db = get_db()
+    a = db.execute('SELECT s.*, u.username, u.email FROM staff_applications s LEFT JOIN users u ON u.id=s.user_id WHERE s.id=?',
+                   (aid,)).fetchone()
+    if not a:
+        flash('申请不存在', 'warn')
+    elif a['status'] in ('已通过', '未通过'):
+        flash('该申请已处理', 'warn')
+    else:
+        approved = action == 'approve'
+        db.execute('UPDATE staff_applications SET status=?,reviewed_at=?,reviewed_by=? WHERE id=?',
+                   ('已通过' if approved else '未通过', now_str(), session.get('uid'), aid))
+        db.commit()
+        notify(a['user_id'], '你的职员申请（%s）%s' % (a['position'], '已通过' if approved else '未通过'), '/staff-apply')
+        try:
+            _send_application_result(a['user_id'], '职员申请', a['position'], approved, '/staff-apply')
+        except Exception:
+            pass
+        admin_log(('通过' if approved else '拒绝') + '职员申请：%s' % a['position'], a['username'] or aid)
+        flash('已更新面试结论', 'ok')
+    return redirect(url_for('admin_staff_page'))
 
 
 @app.route('/posts/<int:pid>')
@@ -6461,6 +6862,7 @@ drawSeat();
 @app.route('/changelog')
 def changelog_page():
     versions = [
+        ('v4.5', '2026-12-31', 'CHYFLY 邮件系统升级：验证码邮件改为卡片式品牌版式，发件与链接使用 CHYFLY 自己的地址；新增「初次放行」成就（签发第一份签派单，奖励 1000 积分）和成就解锁邮件；晋升申请通过/未通过也会发邮件。新增职员申请与面试流程：成员提交申请，管理员安排两个面试时间并发送邀请邮件，成员通过邮件链接选择时间，面试后管理员给出通过/未通过结论并发送结果邮件。功能数更新为 311 项。'),
         ('v4.4', '2026-12-30', '邮件设置新增 EmailJS 通道：没有手机号无法注册 Brevo 时，可用邮箱注册 EmailJS 并连接 Gmail，无需 SMTP 或手机号；后台可选择 Brevo / EmailJS 并填写对应字段，继续支持测试发信。邮箱验证码用途和过渡兜底规则不变。'),
         ('v4.3', '2026-12-30', '新增邮箱验证码（Brevo HTTPS API）：注册、忘记密码、修改邮箱均可用 6 位邮箱验证码；管理后台新增「邮件设置」/admin/mail，可配置 Brevo API Key、已验证发件邮箱并测试发信。PythonAnywhere 免费账户禁止 SMTP，因此不使用 Gmail SMTP。邮件服务配置前保留原验证信息兜底，配置后自动切换；注册邮箱改为必填。登录仍然不需要验证码。功能数更新为 309 项。'),
         ('v4.2', '2026-12-30', '从外部网站迁入不重叠的航空运行功能：机身档案（按注册号查航司/机型/Mode-S/实拍，数据来自 ADS-B DB 与 Planespotters）、拍机墙（照片上传 + 管理员审核 + 我的上传）、签派系统（SimBrief 同步、自定义航司抬头、放行单编号、二维码核验、机长手写签名、打印/存为 PDF、TXT 下载、我的放行单）；首页新增 CAAC 安全飞行天数与北京时间。登录注册、考核中心、连飞活动/公告、机队/航线/关于等重叠功能未重复迁入。功能数更新为 308 项。'),
@@ -6503,6 +6905,9 @@ def faq_page():
         ('注册时邮箱可以留空吗？', '不可以。现在注册必须填写真实邮箱，用于接收注册 / 忘记密码 / 修改邮箱的验证码；不再使用邮箱后四位或默认 chyip。'),
         ('为什么有些功能要登录？', '签到、飞行记录、任务确认、发帖、考试、私信等功能需要知道自己是谁，所以要求登录。'),
         ('网站收费吗？', '不收费。本航司与现实真实航司无关，不售票、不卖任何东西，仅供模拟飞行交流。'),
+        ('成就解锁会发邮件吗？', '会。达成「初次放行」等成就时会发送 CHYFLY 邮件；「初次放行」还会奖励 1000 积分。若没有收到，检查站内邮箱是否真实可用。'),
+        ('职员申请怎么面试？', '个人中心 → 职员申请，提交岗位和理由；管理员安排两个面试时间并发送邮件邀请，点击邮件里的链接选择时间即可。'),
+        ('邮件是谁发的？', '目前通过 EmailJS 连接 Gmail 发送，发件人显示为 CHYFLY，邮件里的链接会回到 CHYFLY 官网。'),
         ('邮箱验证码怎么启用？', '管理员进入「管理后台 → 邮件设置」(/admin/mail)：有手机号可用 Brevo API；没有手机号可改用 EmailJS（邮箱注册 + Gmail 授权）。填好并启用后点测试发信；未启用时保留验证信息兜底。'),
     ]
     body = ''.join('<details class="faq"><summary>%s</summary><p>%s</p></details>' % (esc_html(q), esc_html(a)) for q, a in qa)
@@ -6871,7 +7276,7 @@ def stats_page():
         return ''.join('<tr><td>%s</td><td>%d</td><td>%d</td></tr>' % (esc_html(r[0] or '—'), r[1], r[2]) for r in rows)
     rt = tbl([(r['route'], r['c'], r['s']) for r in routes_rows], '航线', '次数', '分钟')
     at = tbl([(r['ac'], r['c'], r['s']) for r in ac_rows], '机型', '次数', '分钟')
-    html = ('<h2 class="pagetitle">数据统计</h2><p class="pagesub">全站数据概览 · 本站现有 309 项功能</p>'
+    html = ('<h2 class="pagetitle">数据统计</h2><p class="pagesub">全站数据概览 · 本站现有 311 项功能</p>'
             '<section class="stats">' + st + '</section>'
             '<div class="card"><h3>近 6 个月全站飞行分钟</h3>' + chart + '</div>'
             '<div class="two-col"><div class="card"><h3>最热门航线</h3><table class="tbl"><thead><tr><th>航线</th><th>次数</th><th>分钟</th></tr></thead><tbody>' + rt + '</tbody></table></div>'
@@ -9582,6 +9987,10 @@ def dispatch_generate():
         qs = ','.join(['?'] * len(data))
         db.execute('INSERT INTO dispatch_releases(%s) VALUES(%s)' % (cols, qs), tuple(data.values()))
         db.commit()
+        try:
+            _badge_unlock_sync(u['id'])
+        except Exception:
+            pass
     except ValueError as e:
         flash(str(e), 'warn')
         return redirect(url_for('dispatch_page'))
@@ -9780,7 +10189,7 @@ def sitemap_page():
                    ('/guide', '新手指南'), ('/org', '组织结构'), ('/history', '航司大事记'), ('/about', '关于')]),
         ('个人与积分', [('/flights', '飞行记录'), ('/checkin', '每日签到'), ('/daily', '每日任务'), ('/lucky', '每日抽奖'),
                     ('/points', '积分明细'), ('/ranking', '排行榜'), ('/badges', '成就徽章'), ('/activity', '我的动态'),
-                    ('/apply', '晋升申请'), ('/security', '邮箱验证'), ('/exam', '晋升考试'), ('/exams', '考核中心'), ('/atc-exam', '管制考试'), ('/atc', '管制席位'), ('/shop', '积分商城'), ('/certificate', '飞行证书'),
+                    ('/apply', '晋升申请'), ('/staff-apply', '职员申请'), ('/security', '邮箱验证'), ('/exam', '晋升考试'), ('/exams', '考核中心'), ('/atc-exam', '管制考试'), ('/atc', '管制席位'), ('/shop', '积分商城'), ('/certificate', '飞行证书'),
                     ('/favorites', '我的收藏'), ('/following', '我的关注'), ('/profile/export', '导出个人数据')]),
         ('飞行工具', [('/dispatch', '签派系统'), ('/aircraft-reg', '机身档案'), ('/spotter', '拍机墙'), ('/flightplan', '飞行计划'), ('/fuelcalc', '燃油计算'), ('/windcalc', '风分量'), ('/units', '单位换算'),
                    ('/worldclock', '世界时钟'), ('/boardingpass', '电子登机牌'), ('/weather', '基地天气'), ('/randomroute', '随机航线'),
@@ -11229,6 +11638,16 @@ FEATURE_HELP.append(('十八、邮箱验证码（Brevo / EmailJS）', [
 ]))
 
 
+FEATURE_HELP.append(('十九、CHYFLY 邮件通知与职员申请', [
+    ('邮件版式', '验证码、申请结果、成就、面试等系统邮件统一使用 CHYFLY 卡片式版式；页脚链接回到 CHYFLY 官网（chygroup.pythonanywhere.com），发件人显示 CHYFLY。'),
+    ('初次放行', '签发第一份签派单解锁「初次放行」成就，奖励 1000 积分；解锁后管理员首页的成就徽章会显示，并发送成就邮件。'),
+    ('晋升申请结果', '管理员通过或拒绝晋升申请后，系统会给申请人发送结果邮件；站内通知仍保留。'),
+    ('职员申请', '成员访问 /staff-apply 提交职员岗位和理由；管理员在 /admin/staff 查看。'),
+    ('面试邀请与选择', '管理员为申请填写两个面试时间并发送邀请邮件；成员点击邮件中的链接选择时间。管理员面试后可标记通过/未通过，系统发送结果邮件。'),
+    ('说明', '邮件服务未配置或成员邮箱未绑定时，站内流程仍可用，但邮件不会发出；请先在「邮件设置」配置并通过测试发信。'),
+]))
+
+
 @app.route('/features')
 def features_page():
     u = current_user()
@@ -11244,7 +11663,7 @@ def features_page():
                        % (esc_html(n), how) for n, how in items)
         cards.append('<div class="card"><h3>%s</h3>%s</div>' % (esc_html(cat), rows))
     html = ('<h2 class="pagetitle">功能帮助</h2>'
-            '<p class="pagesub">本站目前共有 <b>309</b> 项功能 · 下面是各项功能的使用方法</p>'
+            '<p class="pagesub">本站目前共有 <b>311</b> 项功能 · 下面是各项功能的使用方法</p>'
             '<div class="card"><p class="muted">用页面右上角的「三条扛」菜单或手机底部导航进入各功能。'
             '遇到问题可在「帮助中心」反馈。</p></div>'
             + ''.join(cards))
@@ -12844,6 +13263,10 @@ def _seed_site_defaults():
 with app.app_context():
     init_db()
     _seed_site_defaults()
+    try:
+        _backfill_badge_unlocks()
+    except Exception:
+        pass
 
 
 if __name__ == '__main__':
