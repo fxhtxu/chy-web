@@ -395,6 +395,14 @@ CREATE TABLE IF NOT EXISTS atc_members (
     fsd_last_login TEXT,
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS level_exam_results (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    level TEXT NOT NULL,
+    score INTEGER NOT NULL,
+    passed INTEGER DEFAULT 0,
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS docs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT, filename TEXT, uploaded_by INTEGER, created_at TEXT NOT NULL
@@ -1116,6 +1124,23 @@ details.faq p{margin:8px 0 0;color:var(--text-2);font-size:14px;line-height:1.7}
 .atc-perm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:10px 0 12px}
 [data-theme="dark"] .atcchip.ok,[data-theme="dark"] .atcchip.on{color:#7fe3a3}
 [data-theme="dark"] .atcchip.obs{color:#ffd27a}
+.lv-hero{margin:8px 0 18px}
+.lv-eyebrow{font-size:12px;letter-spacing:.18em;color:var(--text-2);font-weight:600}
+.lv-main-title{font-size:30px;font-weight:800;line-height:1.25;margin:10px 0 8px}
+.lv-current{font-size:13px;color:var(--text-2);margin:14px 0 0}
+.lv-card{border:1px solid var(--border);border-radius:20px;padding:18px 18px 16px;margin:14px 0;background:var(--surface)}
+.lv-head{display:flex;gap:14px;align-items:flex-start}
+.lv-badge{flex:0 0 46px;width:46px;height:46px;border-radius:16px;background:rgba(0,113,227,.1);color:var(--blue);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800}
+.lv-card-title{font-size:20px;font-weight:800}
+.lv-en{font-size:11.5px;letter-spacing:.12em;color:var(--text-2);margin-top:3px}
+.lv-desc{font-size:13.5px;color:var(--text-2);margin:12px 0 8px;line-height:1.6}
+.lv-stats{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.lv-stats span{font-size:12px;color:var(--text-2);background:rgba(127,127,127,.08);border-radius:9px;padding:5px 9px}
+.lv-hours{font-size:12.5px;color:var(--text-2);margin:7px 0}
+.lv-status{font-size:12.5px;margin:4px 0 10px;color:var(--text)}
+.lv-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.lv-locked{opacity:.68}
+.lv-lock{font-size:12.5px;color:var(--text-2)}
 .lkline{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)}
 .lkline:last-child{border-bottom:0}
 .lkbody{flex:1;min-width:0}
@@ -1488,7 +1513,7 @@ def home():
 <div class="hero-actions"><a class="btn big" href="/register">加入我们</a> <a class="btn big ghost" href="/routes">热门航线</a></div>
 </section>
 <div class="disclaimer"><b>免责声明：</b>本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益，仅用于模拟飞行交流。</div>
-<div class="card" style="text-align:center;margin-top:14px">本站目前共有 <b>302</b> 项功能 · <a href="/features"><b>功能帮助与使用说明 →</b></a></div>
+<div class="card" style="text-align:center;margin-top:14px">本站目前共有 <b>303</b> 项功能 · <a href="/features"><b>功能帮助与使用说明 →</b></a></div>
 <section class="stats">
 <div class="card stat"><div class="num">{{ n_user }}</div><div class="lbl">成员</div></div>
 <div class="card stat"><div class="num">{{ n_task }}</div><div class="lbl">执飞任务</div></div>
@@ -1520,6 +1545,7 @@ def home():
 <a class="chip" href="/points">积分明细</a>
 <a class="chip" href="/apply">晋升申请</a>
 <a class="chip" href="/atc-exam">管制考试</a>
+<a class="chip" href="/exams">考核中心</a>
 <a class="chip" href="/atc">管制席位</a>
 <a class="chip" href="/daily">每日任务</a>
 <a class="chip" href="/shop">积分商城</a>
@@ -2778,7 +2804,7 @@ def help_page():
 def about_page():
     html = '''<h2 class="pagetitle">关于 CHY国际航空集团</h2>
 <div class="card"><h3>集团简介</h3><p>CHY国际航空集团（CHY International Airlines Group）是 <b>CTY 垂天云集团</b> 旗下公司，面向 RFS（Real Flight Simulator）的虚拟航司与连飞组织，主基地武汉天河机场（ZHHH），副基地成都双流机场（ZUUU），另有厦门高崎（ZSAM）、成都天府（ZUTF）基地。</p>
-<p class="muted">本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</p><p class="muted">本站目前共有 <b>302</b> 项功能 · <a href="/features">查看功能帮助</a></p></div>
+<p class="muted">本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</p><p class="muted">本站目前共有 <b>303</b> 项功能 · <a href="/features">查看功能帮助</a></p></div>
 <div class="two-col"><div class="card"><h3>联系我们</h3><ul class="kv">
 <li><span>QQ群</span><b>468838846</b></li><li><span>QQ群</span><b>721101069</b></li>
 <li><span>技术对接</span><b>CHY9921</b></li></ul></div>
@@ -2786,6 +2812,413 @@ def about_page():
 <li>用 CHY 开头的呼号注册，设置密码即可</li><li>查看公告和游戏更新通知</li>
 <li>在「执飞航线任务」确认航线</li><li>在「飞行记录」提交飞行</li></ol></div></div>'''
     return render(html, '关于')
+
+
+# -*- coding: utf-8 -*-
+# 考核中心：C 级基础理论 / B 级应急程序，各 20 题，每题 5 分，80 分及格。
+LEVEL_C_QUESTIONS = [
+    {"q": "签派放行许可中通常不包含以下哪一项？",
+     "opts": ["目的地机场与计划航路", "起飞跑道与起始高度", "离场程序与应答机编码", "旅客名单"],
+     "ans": "旅客名单",
+     "why": "放行许可主要包含许可目的地、航路、跑道、起始高度、离场程序、频率和应答机等，旅客名单不属于放行许可内容。"},
+    {"q": "飞行计划中设置备降场的主要目的是：",
+     "opts": ["提高巡航速度", "目的地无法着陆时改飞备降场", "增加载客量", "替代起飞跑道"],
+     "ans": "目的地无法着陆时改飞备降场",
+     "why": "备降场用于目的地天气、机场或航空器状态不适合着陆时改航备降。"},
+    {"q": "下列哪项通常不属于飞行计划燃油的组成？",
+     "opts": ["滑行油", "航程油", "备降油", "旅客行李重量"],
+     "ans": "旅客行李重量",
+     "why": "飞行计划燃油通常包括滑行、航程、备降、等待/最后储备等；旅客行李重量属于载重平衡，不是燃油。"},
+    {"q": "签派放行前，机组和签派员通常需要共同确认：",
+     "opts": ["目的地与备降场天气、NOTAM、燃油和载重平衡", "只为目的地加油即可", "只看过去航班记录", "无需确认 NOTAM"],
+     "ans": "目的地与备降场天气、NOTAM、燃油和载重平衡",
+     "why": "放行前必须综合评估天气、NOTAM、燃油、载重平衡、机场和航路可用性等。"},
+    {"q": "按平台运行规则，联飞时进入活动空域前应：",
+     "opts": ["按活动规则联系 ATC、保持守听并遵守指令", "随意穿越，无需通报", "关闭应答机以免干扰", "只使用私聊，不联系 ATC"],
+     "ans": "按活动规则联系 ATC、保持守听并遵守指令",
+     "why": "联飞活动应遵守活动公告和 ATC 指令，保持无线电守听，确保空域秩序。"},
+    {"q": "平台要求提交飞行记录时，正确做法是：",
+     "opts": ["按实际飞行如实填写", "为刷积分多填时间", "只填航线不填时间", "复制别人的记录"],
+     "ans": "按实际飞行如实填写",
+     "why": "飞行记录是积分和晋升的依据，必须真实；虚假填报会被处理。"},
+    {"q": "平台内遇到其他成员恶意干扰联飞时，应：",
+     "opts": ["以同样方式回击", "保留证据并向管理员或管理层报告", "公开辱骂对方", "直接退出平台不再反馈"],
+     "ans": "保留证据并向管理员或管理层报告",
+     "why": "遇到干扰应保留截图/记录并向管理员报告，由管理层处理，避免自行报复。"},
+    {"q": "陆空通话中，飞行员对关键指令进行复诵（readback）的主要目的是：",
+     "opts": ["让通话时间更长", "确认指令被正确理解并复述", "表示自己已收到但不会执行", "替代 ATC 的指令"],
+     "ans": "确认指令被正确理解并复述",
+     "why": "复诵是防止误解关键指令的重要环节，尤其是高度、航向、速度、跑道许可等。"},
+    {"q": "飞行员回复“Unable”表示：",
+     "opts": ["无法执行该指令", "已经执行完毕", "可以执行", "正在等待"],
+     "ans": "无法执行该指令",
+     "why": "Unable 表示不能执行，应说明原因或给出可行替代。"},
+    {"q": "通话中的“Say again”表示：",
+     "opts": ["请再说一遍", "请稍等", "请确认", "请关闭电台"],
+     "ans": "请再说一遍",
+     "why": "Say again 用于请求对方重复刚才的内容。"},
+    {"q": "航空通话中数字“3”的标准读法是：",
+     "opts": ["three", "tree", "tri", "san"],
+     "ans": "tree",
+     "why": "为避免误听，ICAO 航空通话数字 3 读作 tree。"},
+    {"q": "字母“Q”的 ICAO 标准读法是：",
+     "opts": ["Queen", "Quebec", "Quick", "Quiet"],
+     "ans": "Quebec",
+     "why": "ICAO 字母表 Q 对应 Quebec。"},
+    {"q": "METAR 中“Q1013”表示：",
+     "opts": ["QNH 为 1013 hPa", "QFE 为 1013 hPa", "能见度为 1013 m", "云底高为 1013 ft"],
+     "ans": "QNH 为 1013 hPa",
+     "why": "Q 后接数值表示 QNH，单位为百帕。"},
+    {"q": "“CAVOK”表示：",
+     "opts": ["能见度 ≥10 km、无低于 1500 m/5000 ft 的云、无重要天气", "能见度 10 km 且有大雨", "云底高 1500 ft 且有雾", "机场关闭"],
+     "ans": "能见度 ≥10 km、无低于 1500 m/5000 ft 的云、无重要天气",
+     "why": "CAVOK 表示能见度、云和重要天气均达到规定标准。"},
+    {"q": "RVR 是指：",
+     "opts": ["沿跑道方向的跑道视程", "气象能见度", "云的垂直高度", "跑道长度"],
+     "ans": "沿跑道方向的跑道视程",
+     "why": "RVR（Runway Visual Range）是飞行员沿跑道方向能看到的距离。"},
+    {"q": "METAR 中“VRB02MPS”表示：",
+     "opts": ["风向不定，风速 2 m/s", "风向 020°，风速 2 m/s", "风向 200°，风速 2 m/s", "静风，风速 2 m/s"],
+     "ans": "风向不定，风速 2 m/s",
+     "why": "VRB 表示风向不定，02MPS 表示 2 米/秒。"},
+    {"q": "TAF 中的“TEMPO”表示：",
+     "opts": ["短时间内天气会出现波动", "天气逐渐变化", "天气持续稳定", "机场关闭"],
+     "ans": "短时间内天气会出现波动",
+     "why": "TEMPO 表示短时波动，通常持续不超过一小时。"},
+    {"q": "SID 和 STAR 分别表示：",
+     "opts": ["标准仪表离场程序和标准仪表进场程序", "标准进近程序和等待程序", "雷达引导和目视盘旋", "机场图和航行资料汇编"],
+     "ans": "标准仪表离场程序和标准仪表进场程序",
+     "why": "SID = Standard Instrument Departure，STAR = Standard Instrument Arrival。"},
+    {"q": "飞行高度层（FL）通常以什么为基准？",
+     "opts": ["标准气压 1013.25 hPa，每 100 ft 一层", "QNH，每 100 m 一层", "QFE，每 100 ft 一层", "机场标高，每 100 ft 一层"],
+     "ans": "标准气压 1013.25 hPa，每 100 ft 一层",
+     "why": "FL 使用标准气压基准，以 100 ft 为增量。"},
+    {"q": "标准等待航线通常是：",
+     "opts": ["右转，14,000 ft 及以下出航 1 分钟", "左转，出航 2 分钟", "右转，出航 2 分钟", "左转，出航 1 分钟"],
+     "ans": "右转，14,000 ft 及以下出航 1 分钟",
+     "why": "标准等待为右转；14,000 ft 及以下出航 1 分钟，以上 1.5 分钟。"},
+]
+
+LEVEL_B_QUESTIONS = [
+    {"q": "起飞后一台发动机失效，飞行员首先应：",
+     "opts": ["立即掉头返航", "先做完整检查单", "保持控制、建立安全飞行状态并按记忆项目处置", "立即放开驾驶杆"],
+     "ans": "保持控制、建立安全飞行状态并按记忆项目处置",
+     "why": "优先控制航空器、建立安全飞行状态，再按记忆项目和检查单处置。"},
+    {"q": "单发失效后使用方向舵配平的主要作用是：",
+     "opts": ["抵消不对称推力造成的偏航", "增加发动机推力", "减小燃油消耗", "替代自动驾驶"],
+     "ans": "抵消不对称推力造成的偏航",
+     "why": "单发推力不对称会产生偏航，方向舵配平可减轻飞行员持续蹬舵的负担。"},
+    {"q": "座舱失压时，机组首先应：",
+     "opts": ["立即放下起落架", "戴上氧气面罩并建立机组内部通话", "关闭所有仪表", "先向旅客广播"],
+     "ans": "戴上氧气面罩并建立机组内部通话",
+     "why": "失压时先保证机组氧气和通讯，再执行紧急下降程序。"},
+    {"q": "客舱失压后，典型的紧急下降目标是：",
+     "opts": ["保持当前高度", "下降到 10,000 ft 或最低安全高度（按程序）", "上升到 30,000 ft", "下降到海平面"],
+     "ans": "下降到 10,000 ft 或最低安全高度（按程序）",
+     "why": "紧急下降通常以约 10,000 ft 或最低安全高度为目标，以恢复可呼吸空气。"},
+    {"q": "发动机火警时，应：",
+     "opts": ["继续执行原计划航路", "执行火警记忆项目并按检查单处置", "先联系签派再处置", "立即放油"],
+     "ans": "执行火警记忆项目并按检查单处置",
+     "why": "火警属于紧急情况，应先按火警记忆项目和检查单处置，必要时返航/备降。"},
+    {"q": "驾驶舱或客舱出现烟雾/火警时，机组应：",
+     "opts": ["按烟雾/火警检查单处置并尽快下降或备降", "关闭所有灯光后继续巡航", "打开窗户通风", "等待落地后再处理"],
+     "ans": "按烟雾/火警检查单处置并尽快下降或备降",
+     "why": "烟雾/火警可能迅速恶化，应按检查单处置并尽快落地或备降。"},
+    {"q": "风切变改出程序的关键动作是：",
+     "opts": ["加满推力，保持或建立爬升姿态，按程序不改构型", "减小推力并下俯", "立即放起落架", "关掉自动驾驶即可"],
+     "ans": "加满推力，保持或建立爬升姿态，按程序不改构型",
+     "why": "风切变改出应尽早加满推力、建立并保持俯仰姿态，除非程序要求，不改变构型。"},
+    {"q": "进近中收到“预测风切变”警告，应：",
+     "opts": ["继续进近争取落地", "立即复飞并避让风切变区域", "加速穿越", "关闭警告后继续"],
+     "ans": "立即复飞并避让风切变区域",
+     "why": "预测风切变警告提示进近路径存在风险，应复飞并避开。"},
+    {"q": "收到复飞指令或决定复飞后，应：",
+     "opts": ["立即执行复飞程序、建立爬升并向 ATC 报告", "继续进近", "保持当前高度", "等待 ATC 进一步说明"],
+     "ans": "立即执行复飞程序、建立爬升并向 ATC 报告",
+     "why": "复飞应果断执行，建立正爬升和净空后及时报告。"},
+    {"q": "非正常检查单的正确使用原则是：",
+     "opts": ["按顺序逐项执行，不跳项", "只看最后一步", "凭记忆随意处置", "先关闭所有系统"],
+     "ans": "按顺序逐项执行，不跳项",
+     "why": "非正常检查单需按顺序执行，先记忆项目后检查单，避免跳项和遗漏。"},
+    {"q": "“MAYDAY”表示：",
+     "opts": ["遇险", "紧急但未到遇险程度", "请求放行", "等待许可"],
+     "ans": "遇险",
+     "why": "MAYDAY 用于遇险（distress），PAN-PAN 用于紧急（urgency）。"},
+    {"q": "应答机编码 7700 表示：",
+     "opts": ["紧急情况", "通信失效", "劫机", "等待许可"],
+     "ans": "紧急情况",
+     "why": "7700 为紧急；7600 为通信失效；7500 为劫机。"},
+    {"q": "无线电通信失效时应答机编码是：",
+     "opts": ["7600", "7700", "7500", "2000"],
+     "ans": "7600",
+     "why": "7600 表示无线电通信失效。"},
+    {"q": "TCAS RA 与 ATC 指令冲突时，飞行员应：",
+     "opts": ["先按 RA 操作，并尽快通知 ATC", "严格按 ATC 指令", "忽略 RA", "先询问 ATC 再操作"],
+     "ans": "先按 RA 操作，并尽快通知 ATC",
+     "why": "TCAS RA 优先执行，随后通知 ATC。"},
+    {"q": "“最低油量（minimum fuel）”和“燃油紧急（MAYDAY FUEL）”的区别是：",
+     "opts": ["最低油量表示余油不多；燃油紧急需要优先处置", "两者完全一样", "最低油量表示已无燃油", "燃油紧急无需通知 ATC"],
+     "ans": "最低油量表示余油不多；燃油紧急需要优先处置",
+     "why": "Minimum fuel 表示到达备降场后余油不多；Mayday fuel 表示紧急状态。"},
+    {"q": "紧急下降时，机组应优先：",
+     "opts": ["完成所有旅客服务", "保持飞机控制、建立应急下降并通知客舱", "先与签派讨论", "等待 ATC 许可后才下降"],
+     "ans": "保持飞机控制、建立应急下降并通知客舱",
+     "why": "先控制飞机和保障氧气，按程序应急下降并通知客舱准备。"},
+    {"q": "达到 V1 后一台发动机失效，通常应：",
+     "opts": ["中断起飞", "继续起飞并按程序处置", "立即返场落地", "关闭另一台发动机"],
+     "ans": "继续起飞并按程序处置",
+     "why": "V1 后如无明显不安全情况，通常应继续起飞；V1 前可中断。"},
+    {"q": "紧急着陆前客舱广播“Brace, brace”表示：",
+     "opts": ["做好防冲击姿势", "立即解开安全带", "准备打开舱门", "开始撤离"],
+     "ans": "做好防冲击姿势",
+     "why": "Brace 指令是让旅客做好防冲击姿势，为可能的迫降/紧急着陆做准备。"},
+    {"q": "机组资源管理（CRM）的核心是：",
+     "opts": ["有效利用机组、客舱、ATC 等资源，保证安全", "机长独自决定一切", "避免所有沟通", "只关注飞行技术"],
+     "ans": "有效利用机组、客舱、ATC 等资源，保证安全",
+     "why": "CRM 强调沟通、协作、情景意识和决策，发挥团队资源保证安全。"},
+    {"q": "遇到多重紧急情况时，驾驶舱应遵循的优先顺序是：",
+     "opts": ["先操纵飞机，再导航，最后通信", "先通信，再导航，最后操纵", "先导航，再通信，最后操纵", "先处理客舱再操纵飞机"],
+     "ans": "先操纵飞机，再导航，最后通信",
+     "why": "Aviate, Navigate, Communicate：先保证飞行安全，再导航，再通信。"},
+]
+
+
+# ---------------- 考核中心（C 级基础理论 / B 级应急程序） ----------------
+LEVEL_PASS = 80
+LEVEL_QUESTION_COUNT = 20
+LEVEL_EXAMS = {
+    'C': {'name': '基础理论考核', 'label': 'C 级', 'en': 'BASIC THEORY', 'target': '副驾驶',
+          'minutes': 25, 'hours': 25, 'qs': LEVEL_C_QUESTIONS,
+          'topics': '航路与签派放行流程、平台运行规则、陆空通话与航空气象基础'},
+    'B': {'name': '应急程序考核', 'label': 'B 级', 'en': 'EMERGENCY PROCEDURES', 'target': '机长',
+          'minutes': 30, 'hours': 80, 'qs': LEVEL_B_QUESTIONS,
+          'topics': '发动机失效、失压、火警、风切变、复飞、非正常检查单与应急通话'},
+}
+
+
+def _level_best(db, uid, lvl):
+    row = db.execute('SELECT MAX(score) AS best, COUNT(*) AS n FROM level_exam_results WHERE user_id=? AND level=?',
+                     (uid, lvl)).fetchone()
+    return (row['best'] if row['best'] is not None else None, int(row['n'] or 0))
+
+
+def _level_hours(db, uid):
+    row = db.execute('SELECT COALESCE(SUM(duration_min),0) AS s FROM flights WHERE user_id=?', (uid,)).fetchone()
+    return float(row['s'] or 0) / 60.0
+
+
+def _level_hours_text(h):
+    s = ('%.1f' % float(h or 0)).rstrip('0').rstrip('.')
+    return s or '0'
+
+
+def _level_exam_promote(db, uid):
+    """按 C/B 最高成绩、联飞小时和当前职位自动判定晋级；不降级。"""
+    row = db.execute('SELECT position FROM users WHERE id=?', (uid,)).fetchone()
+    if not row:
+        return None
+    pos = row['position'] or '成员'
+    old = pos
+    cbest, _ = _level_best(db, uid, 'C')
+    bbest, _ = _level_best(db, uid, 'B')
+    hours = _level_hours(db, uid)
+    if cbest is not None and cbest >= LEVEL_PASS and hours >= 25 and pos in ('成员', '学员'):
+        pos = '副驾驶'
+    if bbest is not None and bbest >= LEVEL_PASS and hours >= 80 and pos == '副驾驶':
+        pos = '机长'
+    if pos != old:
+        db.execute('UPDATE users SET position=? WHERE id=?', (pos, uid))
+        db.commit()
+        notify(uid, '考核达标：你的职位已晋升为「%s」。' % pos, '/exams')
+        db.commit()
+        return pos
+    return None
+
+
+def _level_q_html(num, q):
+    parts = ['<div class="quizq atcq" id="lvq%d">' % num,
+             '<p><b>%d.</b> %s</p>' % (num, esc_html(q['q'])),
+             '<div class="quizopts">']
+    for j, opt in enumerate(q['opts']):
+        parts.append('<label class="quizopt"><input type="radio" name="q%d" value="%d"> %s</label>'
+                     % (num, j, esc_html(opt)))
+    parts.append('</div></div>')
+    return ''.join(parts)
+
+
+def _level_wrong_html(wrong):
+    if not wrong:
+        return '<div class="card"><h3>错题回顾</h3><p class="muted">全部正确。</p></div>'
+    parts = ['<div class="card"><h3>错题回顾（%d 题）</h3>' % len(wrong)]
+    for num, q, chosen in wrong:
+        yours = q['opts'][chosen] if isinstance(chosen, int) and 0 <= chosen < len(q['opts']) else '未作答'
+        parts.append('<details class="faq"><summary><b>第 %d 题</b></summary><div class="atc-wrongbody">'
+                     '<p><b>你的答案：</b>%s</p><p><b>正确答案：</b>%s</p><p><b>解析：</b>%s</p></div></details>'
+                     % (num, esc_html(yours), esc_html(q['ans']), esc_html(q.get('why', ''))))
+    parts.append('</div>')
+    return ''.join(parts)
+
+
+@app.route('/exams')
+@login_required
+def exams_page():
+    db = get_db()
+    u = current_user()
+    promoted = _level_exam_promote(db, u['id'])
+    if promoted:
+        u = current_user()
+        flash('考核达标：你的职位已晋升为「%s」' % promoted, 'ok')
+    hours = _level_hours(db, u['id'])
+    cbest, catt = _level_best(db, u['id'], 'C')
+    bbest, batt = _level_best(db, u['id'], 'B')
+    cpass = cbest is not None and cbest >= LEVEL_PASS
+    b_unlocked = cpass
+    pos = u['position'] or '成员'
+
+    parts = ['<div class="lv-hero"><div class="lv-eyebrow">EXAMS · 考核中心</div>'
+             '<div class="lv-main-title">两项在线考核，决定能不能晋级</div>'
+             '<p class="pagesub">C 级看基础理论，B 级看应急程序。满分 100 分、80 分及格；考核不限次数，成绩取最高分。</p>'
+             '<p class="lv-current">当前职位：<b>%s</b> ｜ 联飞小时：<b>%s h</b>（按飞行记录累计） ｜ <a href="/atc">管制席位</a></p></div>'
+             % (esc_html(pos), _level_hours_text(hours))]
+
+    def card(lvl):
+        meta = LEVEL_EXAMS[lvl]
+        hreq = meta['hours']
+        best, att = (cbest, catt) if lvl == 'C' else (bbest, batt)
+        passed = best is not None and best >= LEVEL_PASS
+        locked = (lvl == 'B' and not b_unlocked)
+        cls = 'lv-card lv-locked' if locked else 'lv-card'
+        title = esc_html(meta['name'])
+        en = esc_html(meta['en'])
+        desc = esc_html(meta['topics'])
+        if att == 0:
+            status = '尚未考核'
+        else:
+            status = '最高 %d 分 ｜ %s' % (best, '已通过' if passed else '未通过')
+        hour_txt = ('联飞小时 <b>%s / %d h</b>' % (_level_hours_text(hours), hreq))
+        if hours < hreq:
+            hour_txt += '，未达标通过考核也只是记录成绩'
+        else:
+            hour_txt += '，已达标'
+        btns = ''
+        if locked:
+            locktext = '暂未解锁 ｜ 先通过 C 级基础理论考核才能解锁'
+            btns = '<div class="lv-actions"><span class="lv-lock">%s</span> <a class="btn ghost" href="/exams/c">先考 C 级</a></div>' % esc_html(locktext)
+        else:
+            btn_txt = '重新考核' if att else '开始考核'
+            btns = ('<div class="lv-actions"><a class="btn" href="/exams/%s">%s</a> '
+                    '<a class="btn ghost" href="#rules">考核说明</a></div>' % (lvl.lower(), btn_txt))
+        return ('<div class="%s"><div class="lv-head"><span class="lv-badge">%s</span><div>'
+                '<div class="lv-card-title">%s</div><div class="lv-en">%s · %s</div></div></div>'
+                '<p class="lv-desc">%s</p>'
+                '<div class="lv-stats"><span>20 题 · 每题 5 分</span><span>及格线 80 分</span>'
+                '<span>建议 %d 分钟</span></div>'
+                '<p class="lv-hours">%s</p><p class="lv-status">%s</p>%s</div>'
+                % (cls, lvl, title, en, esc_html(meta['target']), desc, meta['minutes'], hour_txt,
+                   esc_html(status), btns))
+
+    parts.append(card('C'))
+    parts.append(card('B'))
+    parts.append('<div class="card" id="rules"><h3>考核说明</h3>'
+                 '<p class="muted">每级 20 题，每题 5 分，满分 100 分；80 分及以上及格（答对 16 题）。考核不限次数，成绩取最高分。</p>'
+                 '<p class="muted">C 级：累计联飞 25 小时，且通过 C 级基础理论考核；成员/学员达到条件后自动晋升为副驾驶。B 级：先通过 C 级解锁，累计联飞 80 小时，且通过 B 级应急程序考核；副驾驶达到条件后自动晋升为机长。未达到联飞小时时，通过考核只记录成绩，暂不晋级。</p>'
+                 '<p class="muted">联飞小时按飞行记录累计分钟折算。未达到下一级条件时职位保持不变；管制、导航员、机长等职位不因本考核自动改职。</p></div>')
+    return render(''.join(parts), '考核中心')
+
+
+@app.route('/exams/<lvl>', methods=['GET', 'POST'])
+@login_required
+def level_exam_page(lvl):
+    lvl = (lvl or '').upper()
+    if lvl not in LEVEL_EXAMS:
+        flash('没有这个考核', 'warn')
+        return redirect(url_for('exams_page'))
+    db = get_db()
+    u = current_user()
+    cbest, _ = _level_best(db, u['id'], 'C')
+    cpass = cbest is not None and cbest >= LEVEL_PASS
+    if lvl == 'B' and not cpass:
+        flash('B 级应急程序考核尚未解锁，请先通过 C 级基础理论考核', 'warn')
+        return redirect(url_for('exams_page'))
+    meta = LEVEL_EXAMS[lvl]
+    qs = meta['qs']
+    if request.method == 'POST':
+        correct = 0
+        wrong = []
+        for i, q in enumerate(qs):
+            num = i + 1
+            raw = request.form.get('q%d' % num)
+            chosen = None
+            if raw is not None:
+                try:
+                    chosen = int(raw)
+                except (TypeError, ValueError):
+                    chosen = None
+            ci = q['opts'].index(q['ans'])
+            if chosen == ci:
+                correct += 1
+            else:
+                wrong.append((num, q, chosen))
+        score = correct * 5
+        passed = score >= LEVEL_PASS
+        db.execute('INSERT INTO level_exam_results(user_id,level,score,passed,created_at) VALUES(?,?,?,?,?)',
+                   (u['id'], lvl, score, 1 if passed else 0, now_str()))
+        db.commit()
+        oldpos = u['position'] or '成员'
+        promoted = _level_exam_promote(db, u['id'])
+        u2 = current_user()
+        finalpos = u2['position'] or '成员'
+        best, att = _level_best(db, u['id'], lvl)
+        hours = _level_hours(db, u['id'])
+        bestc, _ = _level_best(db, u['id'], 'C')
+        b_unlocked = bestc is not None and bestc >= LEVEL_PASS
+
+        res = ['<h2 class="pagetitle">%s考核成绩</h2>' % esc_html(meta['label']),
+               '<div class="card atc-result">',
+               '<div class="atc-score">%d<span> / 100</span></div>' % score,
+               '<p class="atc-verdict">%s</p>' % ('通过（80 分及以上）' if passed else '未通过（及格线 80 分）'),
+               '<p class="muted">答对 %d / 20 题 ｜ 最高 %d 分 ｜ 本次是第 %d 次考核 ｜ 联飞小时 %s / %d h</p>'
+               % (correct, best, att, _level_hours_text(hours), meta['hours'])]
+        if promoted:
+            res.append('<div class="card atc-interview"><h3>已达到晋级条件</h3>'
+                       '<p>你的职位已晋升为 <b>%s</b>。</p></div>' % esc_html(finalpos))
+        elif passed:
+            if lvl == 'C' and finalpos in ('成员', '学员') and hours < 25:
+                res.append('<div class="card atc-interview"><h3>成绩已通过，等待联飞小时</h3>'
+                           '<p>C 级基础理论考核已通过，但当前联飞小时 <b>%s / 25 h</b>。达到 25 小时后会自动晋升为副驾驶。</p></div>'
+                           % _level_hours_text(hours))
+            elif lvl == 'B' and finalpos == '副驾驶' and hours < 80:
+                res.append('<div class="card atc-interview"><h3>成绩已通过，等待联飞小时</h3>'
+                           '<p>B 级应急程序考核已通过，但当前联飞小时 <b>%s / 80 h</b>。达到 80 小时后会自动晋升为机长。</p></div>'
+                           % _level_hours_text(hours))
+            elif finalpos in ('机长', '管制', '导航员', '副驾驶'):
+                res.append('<div class="card atc-interview"><h3>成绩已通过</h3>'
+                           '<p>当前职位为「%s」，本次不自动调整职位。</p></div>' % esc_html(finalpos))
+            else:
+                res.append('<div class="card atc-interview"><h3>成绩已通过</h3>'
+                           '<p>当前职位为「%s」，暂不自动调整职位。</p></div>' % esc_html(finalpos))
+        else:
+            res.append('<div class="card"><p class="muted">本次未通过，成绩已记录；可以重新考核，成绩取最高分。</p></div>')
+        res.append('<p><a class="btn" href="/exams/%s">重新考核</a> <a class="btn ghost" href="/exams">返回考核中心</a></p></div>'
+                   % lvl.lower())
+        if lvl == 'C' and passed:
+            res.append('<div class="card"><p class="muted">C 级已通过，B 级应急程序考核已解锁。</p>'
+                       '<p><a class="btn" href="/exams/b">去考 B 级</a></p></div>')
+        res.append(_level_wrong_html(wrong))
+        return render(''.join(res), '%s考核成绩' % meta['label'])
+
+    best, att = _level_best(db, u['id'], lvl)
+    html = ['<h2 class="pagetitle">%s考核</h2>' % esc_html(meta['label']),
+            '<p class="pagesub">20 题 × 5 分 ｜ 80 分及格（答对 16 题） ｜ 建议 %d 分钟 ｜ 历史最高 %s 分 ｜ <a href="/exams">返回考核中心</a></p>'
+            % (meta['minutes'], (('%d' % best) if best is not None else '—')),
+            '<div class="card"><p class="muted">%s</p><p class="muted">本题库共 20 题；未作答按错误计。交卷后显示成绩，可重新考核，成绩取最高分。</p></div>'
+            % esc_html(meta['topics']),
+            '<form method="post" id="lvForm">']
+    for i, q in enumerate(qs):
+        html.append(_level_q_html(i + 1, q))
+    html.append('<div class="card" style="text-align:center"><button class="btn" type="submit">交卷</button> '
+                '<a class="btn ghost" href="/exams">返回</a></div></form>')
+    return render(''.join(html), '%s考核' % meta['label'])
 
 
 @app.route('/flights', methods=['GET', 'POST'])
@@ -2810,7 +3243,10 @@ def flights_page():
                        (u['id'], u['company_id'], route, aircraft, mins, fdate, remark, now_str()))
             add_points(u['id'], 5 + (mins // 30) * 2, '提交飞行记录')
             db.commit()
+            new_level_pos = _level_exam_promote(db, u['id'])
             flash('飞行记录已保存，获得 %d 积分' % (5 + (mins // 30) * 2), 'ok')
+            if new_level_pos:
+                flash('考核达标，职位已晋升为「%s」' % new_level_pos, 'ok')
             return redirect(url_for('flights_page'))
     q = request.args.get('q', '').strip()
     if q:
@@ -3135,6 +3571,7 @@ def tools_page():
             ('/shop', '积分商城', '用积分兑换头衔'),
             ('/apply', '晋升申请', '申请职位晋升'),
             ('/exam', '晋升考试', '答对 8/11 题可申请晋升'),
+            ('/exams', '考核中心', 'C级基础理论/B级应急程序；80分及格，达标自动晋升'),
             ('/atc-exam', '管制考试', '100题·90分及格·语音通话面试'),
             ('/atc', '管制席位', '管制成员与 DEL/GND/TWR/PTWR/APP/CTR/FSS 席位权限'),
             ('/certificate', '飞行证书', '可打印的飞行证书'),
@@ -4763,6 +5200,18 @@ def apply_page():
             flash('该职位需要至少 %d 积分，当前 %d 积分' % (need, pts), 'warn')
         elif pos == u['position']:
             flash('你现在已经是%s了' % pos, 'warn')
+        elif pos in ('副驾驶', '机长'):
+            lvl = 'C' if pos == '副驾驶' else 'B'
+            need_h = 25 if pos == '副驾驶' else 80
+            best_lv, _ = _level_best(db, u['id'], lvl)
+            hrs = _level_hours(db, u['id'])
+            if best_lv is None or best_lv < LEVEL_PASS or hrs < need_h:
+                flash('请先在考核中心通过 %s 级考核，并累计 %d 小时联飞小时' % (lvl, need_h), 'warn')
+            else:
+                db.execute('INSERT INTO applications(user_id,position,reason,status,created_at) VALUES(?,?,?,?,?)',
+                           (u['id'], pos, reason, '待审核', now_str()))
+                db.commit()
+                flash('申请已提交，等待管理员审核', 'ok')
         elif pos != '学员' and not db.execute('SELECT 1 FROM exam_passes WHERE user_id=?', (u['id'],)).fetchone():
             flash('请先通过晋升考试（至少答对 8 / 11 题）再申请', 'warn')
         else:
@@ -4780,7 +5229,7 @@ def apply_page():
     exam = db.execute('SELECT score,total FROM exam_passes WHERE user_id=?', (u['id'],)).fetchone()
     exam_txt = ('已通过（%d/%d）' % (exam['score'], exam['total'])) if exam else '未通过（需 ≥8/11 题）'
     head = ('<h2 class="pagetitle">职位晋升申请</h2>'
-            '<p class="pagesub">当前职位：<b>%s</b> ｜ 当前积分：<b>%d</b> ｜ 晋升考试：%s ｜ <a href="/exam">去考试</a> ｜ <a href="/atc-exam">管制考试（100题，90分及格）</a></p>'
+            '<p class="pagesub">当前职位：<b>%s</b> ｜ 当前积分：<b>%d</b> ｜ 晋升考试：%s ｜ <a href="/exam">去考试</a> ｜ <a href="/exams">考核中心（C级/B级）</a> ｜ <a href="/atc-exam">管制考试</a></p>'
             % (u['position'], int(u['points'] or 0), exam_txt))
     html = (head +
             '<form class="card form" method="post"><h3>提交申请</h3>'
@@ -5345,6 +5794,7 @@ drawSeat();
 @app.route('/changelog')
 def changelog_page():
     versions = [
+        ('v3.9', '2026-12-30', '新增考核中心 /exams：C 级基础理论考核（副驾驶）与 B 级应急程序考核（机长），各 20 题 × 5 分、80 分及格，不限次数取最高分；C 级需 25 小时联飞小时、B 级需先通过 C 级并满 80 小时；成绩与联飞小时达标后自动晋升（成员/学员→副驾驶；副驾驶→机长）；未达标只记录成绩；晋升申请中的副驾驶/机长改为按新考核与小时判定。功能数更新为 303 项。'),
         ('v3.8', '2026-12-30', '新增管制席位权限页 /atc：展示管制成员的 CID、姓名、职级、平台、Rating、管制时长、教员、DEL/GND/TWR/PTWR/APP/CTR/FSS 席位权限（可用/见习/无）、活动/在线、FSD 最后登录和最后访问；管理层与管制教员可编辑；通过考试与语音面试、由管理员设为管制后进入名单。功能数更新为 302 项。'),
         ('v3.7', '2026-12-30', '管制考试通过后不再自动晋升：通过（90 分及以上）后，页面和通知提示联系 3107655912 进行语音通话面试；面试通过后再由管理员将职位调整为「管制」。'),
         ('v3.6', '2026-12-29', '新增管制考试：100 题（90 道单选 + 10 道航图释义简答），满分 100 分，90 分及以上及格；通过后职位自动晋升为「管制」。题库覆盖空管规则与间隔、空域与 RVSM、航空气象、航图与仪表进近、通信与应急、导航/尾流/NOTAM/机场；航图题要求解释图中标注含义、按关键词评分。'),
@@ -5747,7 +6197,7 @@ def stats_page():
         return ''.join('<tr><td>%s</td><td>%d</td><td>%d</td></tr>' % (esc_html(r[0] or '—'), r[1], r[2]) for r in rows)
     rt = tbl([(r['route'], r['c'], r['s']) for r in routes_rows], '航线', '次数', '分钟')
     at = tbl([(r['ac'], r['c'], r['s']) for r in ac_rows], '机型', '次数', '分钟')
-    html = ('<h2 class="pagetitle">数据统计</h2><p class="pagesub">全站数据概览 · 本站现有 302 项功能</p>'
+    html = ('<h2 class="pagetitle">数据统计</h2><p class="pagesub">全站数据概览 · 本站现有 303 项功能</p>'
             '<section class="stats">' + st + '</section>'
             '<div class="card"><h3>近 6 个月全站飞行分钟</h3>' + chart + '</div>'
             '<div class="two-col"><div class="card"><h3>最热门航线</h3><table class="tbl"><thead><tr><th>航线</th><th>次数</th><th>分钟</th></tr></thead><tbody>' + rt + '</tbody></table></div>'
@@ -6439,13 +6889,13 @@ def guide_page():
         ('4. 提交飞行记录', '在「飞行记录」里提交你的 RFS 航线、机型、飞行分钟数，获得积分并计入排名和个人飞行证书。'),
         ('5. 接任务与连飞', '在「执飞航线任务」确认呼号接任务；在「连飞活动」报名活动；用「飞行计划」「燃油计算」等工具做准备。'),
         ('6. 社区与展示', '在「讨论区」发帖交流、在「涂装展览」上传涂装。注意文明发言，管理员可以处理举报和违规内容。'),
-        ('7. 晋升与荣誉', '积累积分、通过考试后申请「副驾驶」「机长」等职位；商城可以用积分兑换头衔，个人中心可以生成飞行证书。'),
+        ('7. 晋升与荣誉', '在「考核中心」参加 C 级基础理论 / B 级应急程序考核，并累计联飞小时，达标后自动晋升副驾驶 / 机长；其他职位可在「晋升申请」申请。商城可以用积分兑换头衔，个人中心可以生成飞行证书。'),
     ]
     cards = ''.join('<div class="card"><h3>%s</h3><p class="muted">%s</p></div>' % (esc_html(a), esc_html(b)) for a, b in steps)
     html = ('<h2 class="pagetitle">新手指南</h2><p class="pagesub">加入 CHY 国际航空集团从这里开始</p>' + cards +
             '<div class="card"><h3>快速入口</h3><div class="chips">'
             '<a class="chip" href="/register">注册</a><a class="chip" href="/checkin">每日签到</a><a class="chip" href="/phrases">陆空通话</a>'
-            '<a class="chip" href="/exam">晋升考试</a><a class="chip" href="/atc-exam">管制考试</a><a class="chip" href="/atc">管制席位</a><a class="chip" href="/flights">飞行记录</a><a class="chip" href="/tasks">执飞任务</a>'
+            '<a class="chip" href="/exams">考核中心</a><a class="chip" href="/exam">晋升考试</a><a class="chip" href="/atc-exam">管制考试</a><a class="chip" href="/atc">管制席位</a><a class="chip" href="/flights">飞行记录</a><a class="chip" href="/tasks">执飞任务</a>'
             '<a class="chip" href="/forum">讨论区</a><a class="chip" href="/quiz">知识问答</a></div></div>')
     return render(html, '新手指南')
 
@@ -7041,9 +7491,9 @@ def exam_page():
     u = current_user()
     import json as _json
     passed = db.execute('SELECT score,total FROM exam_passes WHERE user_id=?', (u['id'],)).fetchone()
-    status = ('<p>当前状态：<b>已通过</b>（%d/%d 题）</p>' % (passed['score'], passed['total'])) if passed else '<p class="muted">还没有通过晋升考试。至少答对 8 / 11 题即可通过，通过后可申请副驾驶、机长等职位。</p>'
+    status = ('<p>当前状态：<b>已通过</b>（%d/%d 题）</p>' % (passed['score'], passed['total'])) if passed else '<p class="muted">还没有通过晋升考试。至少答对 8 / 11 题即可通过；副驾驶 / 机长请到考核中心参加 C 级 / B 级考核。</p>'
     qs = [{'q': q['q'], 'opts': q['opts'], 'a': q['a'], 'why': q['why']} for q in QUIZ]
-    html = ('<h2 class="pagetitle">晋升考试</h2><p class="pagesub">共 %d 题，答对 8 题即通过 ｜ <a href="/atc-exam">想成为管制？参加管制考试（100题，90分及格）</a></p>'
+    html = ('<h2 class="pagetitle">晋升考试</h2><p class="pagesub">共 %d 题，答对 8 题即通过 ｜ <a href="/exams">考核中心（C级/B级）</a> ｜ <a href="/atc-exam">管制考试（100题，90分及格）</a></p>'
             '<div class="card">%s</div><div id="quizBox"></div>'
             '<script>var EXAM=' + _json.dumps(qs, ensure_ascii=False) + r""";
 var exPicked={}, exDone=false;
@@ -7611,7 +8061,7 @@ def sitemap_page():
                    ('/guide', '新手指南'), ('/org', '组织结构'), ('/history', '航司大事记'), ('/about', '关于')]),
         ('个人与积分', [('/flights', '飞行记录'), ('/checkin', '每日签到'), ('/daily', '每日任务'), ('/lucky', '每日抽奖'),
                     ('/points', '积分明细'), ('/ranking', '排行榜'), ('/badges', '成就徽章'), ('/activity', '我的动态'),
-                    ('/apply', '晋升申请'), ('/exam', '晋升考试'), ('/atc-exam', '管制考试'), ('/atc', '管制席位'), ('/shop', '积分商城'), ('/certificate', '飞行证书'),
+                    ('/apply', '晋升申请'), ('/exam', '晋升考试'), ('/exams', '考核中心'), ('/atc-exam', '管制考试'), ('/atc', '管制席位'), ('/shop', '积分商城'), ('/certificate', '飞行证书'),
                     ('/favorites', '我的收藏'), ('/following', '我的关注'), ('/profile/export', '导出个人数据')]),
         ('飞行工具', [('/flightplan', '飞行计划'), ('/fuelcalc', '燃油计算'), ('/windcalc', '风分量'), ('/units', '单位换算'),
                    ('/worldclock', '世界时钟'), ('/boardingpass', '电子登机牌'), ('/weather', '基地天气'), ('/randomroute', '随机航线'),
@@ -9000,6 +9450,15 @@ FEATURE_HELP.append(('十二、管制席位权限', [
 ]))
 
 
+FEATURE_HELP.append(('十三、考核中心（C 级 / B 级）', [
+    ('考核中心', '访问 /exams：两项在线考核入口与个人进度。C 级基础理论考核对应副驾驶；B 级应急程序考核对应机长。每级 20 题、每题 5 分、满分 100、80 分及格。'),
+    ('C 级基础理论', '题目覆盖航路与签派放行流程、平台运行规则、陆空通话与航空气象基础；累计联飞 25 小时且考核达标，成员/学员自动晋升副驾驶。'),
+    ('B 级应急程序', '先通过 C 级才会解锁；题目覆盖发动机失效、失压、火警、风切变、复飞、非正常检查单与应急通话。累计联飞 80 小时且通过 B 级，副驾驶自动晋升机长。'),
+    ('规则与成绩', '考核不限次数，成绩取最高分；联飞小时按飞行记录的分钟累计折算。未达到联飞小时时，通过也只记录成绩，不自动晋升；管制、导航员、机长等职位不会被自动改职。'),
+    ('原晋升申请', '副驾驶 / 机长的晋升申请现在要求先通过对应 C / B 级考核并满足联飞小时；其他职位仍需先通过旧版晋升考试。'),
+]))
+
+
 @app.route('/features')
 def features_page():
     u = current_user()
@@ -9015,7 +9474,7 @@ def features_page():
                        % (esc_html(n), how) for n, how in items)
         cards.append('<div class="card"><h3>%s</h3>%s</div>' % (esc_html(cat), rows))
     html = ('<h2 class="pagetitle">功能帮助</h2>'
-            '<p class="pagesub">本站目前共有 <b>302</b> 项功能 · 下面是各项功能的使用方法</p>'
+            '<p class="pagesub">本站目前共有 <b>303</b> 项功能 · 下面是各项功能的使用方法</p>'
             '<div class="card"><p class="muted">用页面右上角的「三条扛」菜单或手机底部导航进入各功能。'
             '遇到问题可在「帮助中心」反馈。</p></div>'
             + ''.join(cards))
