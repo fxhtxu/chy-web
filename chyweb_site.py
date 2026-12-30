@@ -7422,7 +7422,7 @@ def partners_page():
                 '<label>QQ 加群链接<input name="qq_link" placeholder="https://qm.qq.com/...（可留空）"></label></div>'
                 '<label>简介<textarea name="description" rows="2"></textarea></label>'
                 '<button class="btn" type="submit">添加</button></form>')
-    html = ('<h2 class="pagetitle">合作伙伴</h2><p class="pagesub">与 CHYFLY携手同行的伙伴</p>'
+    html = ('<h2 class="pagetitle">合作伙伴</h2><p class="pagesub">与 CHYFLY 携手同行的伙伴</p>'
             '<div class="card"><p class="muted">合作伙伴可以填写官网链接、QQ 群号和 QQ 加群链接；成员点击「复制群号」即可复制，或直接点「加入 QQ 群」。</p></div>'
             + form + '<div class="grid3">' + (''.join(cards) or '<p class="empty">暂无合作伙伴</p>') + '</div>'
             '<script>function chyCopyQQ(btn){var v=btn.getAttribute("data-qq");'
@@ -7528,7 +7528,7 @@ def branches_page():
                 '<div class="row2"><label>基地<input name="base" placeholder="如 成都双流机场"></label><label>负责人<input name="leader"></label></div>'
                 '<label>简介<textarea name="description" rows="2"></textarea></label>'
                 '<button class="btn" type="submit">添加</button></form>')
-    html = ('<h2 class="pagetitle">分公司</h2><p class="pagesub">CHYFLY各分公司与基地</p>'
+    html = ('<h2 class="pagetitle">分公司</h2><p class="pagesub">CHYFLY 各分公司与基地</p>'
             + form + '<div class="grid3">' + (''.join(cards) or '<p class="empty">暂无分公司</p>') + '</div>'
             '<div class="card"><h3>如何加入分公司？</h3><p class="muted">登录后在「编辑资料」里选择所属分公司，管理员也可以在成员主页调整。</p>'
             '<a class="btn small" href="/profile/edit">去设置</a></div>')
@@ -7983,7 +7983,7 @@ def guide_page():
         ('7. 晋升与荣誉', '在「考核中心」参加 C 级基础理论 / B 级应急程序考核，并累计联飞小时，达标后自动晋升副驾驶 / 机长；其他职位可在「晋升申请」申请。商城可以用积分兑换头衔，个人中心可以生成飞行证书。'),
     ]
     cards = ''.join('<div class="card"><h3>%s</h3><p class="muted">%s</p></div>' % (esc_html(a), esc_html(b)) for a, b in steps)
-    html = ('<h2 class="pagetitle">新手指南</h2><p class="pagesub">加入 CHYFLY从这里开始</p>' + cards +
+    html = ('<h2 class="pagetitle">新手指南</h2><p class="pagesub">加入 CHYFLY 从这里开始</p>' + cards +
             '<div class="card"><h3>快速入口</h3><div class="chips">'
             '<a class="chip" href="/register">注册</a><a class="chip" href="/checkin">每日签到</a><a class="chip" href="/phrases">陆空通话</a>'
             '<a class="chip" href="/exams">考核中心</a><a class="chip" href="/exam">晋升考试</a><a class="chip" href="/atc-exam">管制考试</a><a class="chip" href="/atc">管制席位</a><a class="chip" href="/flights">飞行记录</a><a class="chip" href="/tasks">执飞任务</a>'
@@ -8016,7 +8016,7 @@ def org_page():
         if items or name in ('董事长', '副董事长', '管理员'):
             cards += '<div class="card"><h3>%s（%d）</h3><div class="muted" style="line-height:2">%s</div></div>' % (
                 name, len(items), ' ｜ '.join(items) or '暂无')
-    html = ('<h2 class="pagetitle">组织结构</h2><p class="pagesub">CHYFLY人员构成</p>'
+    html = ('<h2 class="pagetitle">组织结构</h2><p class="pagesub">CHYFLY 人员构成</p>'
             '<div class="card"><p class="muted">董事长与副董事长为集团管理层；管理员负责日常运营；机长、副驾驶、管制、导航员等职位通过积分与晋升申请获得。</p></div>'
             + cards + '<div style="margin:12px 0"><a class="btn small ghost" href="/members">查看全体成员 →</a></div>')
     return render(html, '组织结构')
@@ -8025,14 +8025,14 @@ def org_page():
 @app.route('/history')
 def history_page():
     events = [
-        ('2026 年初', 'CHYFLY成立，主基地位于武汉天河国际机场（ZHHH），副基地成都双流（ZUUU），并设厦门高崎（ZSAM）、成都天府（ZUTF）基地。'),
+        ('2026 年初', 'CHYFLY 成立，主基地位于武汉天河国际机场（ZHHH），副基地成都双流（ZUUU），并设厦门高崎（ZSAM）、成都天府（ZUTF）基地。'),
         ('2026 年春', '机队扩展到 A320 全系、A330、A350-1000、B737-800、B777、B787-10、B787-9，覆盖国内热门航线与洛杉矶/纽约/旧金山/东京/悉尼等国际航线。'),
         ('2026 年夏', '开通官网与成员系统，上线飞行记录、积分等级、签到、涂装展览、公告与游戏更新通知。'),
         ('2026 年秋', '加入垂天云集团（CTY）旗下，官网上线航图查看、机场查询、终端服务、ATIS/PDC 清单等飞行员工具。'),
         ('2026 年冬', '网站功能扩展到 150 项，新增分公司、合作伙伴、每日任务、积分商城、飞行证书、知识问答、晋升考试等模块。'),
     ]
     cards = ''.join('<div class="card"><h3>%s</h3><p class="muted">%s</p></div>' % (esc_html(a), esc_html(b)) for a, b in events)
-    html = ('<h2 class="pagetitle">航司大事记</h2><p class="pagesub">CHYFLY的发展历程</p>'
+    html = ('<h2 class="pagetitle">航司大事记</h2><p class="pagesub">CHYFLY 的发展历程</p>'
             + '<div class="grid2">' + cards + '</div>'
             '<div class="card"><p class="muted">本航司为虚拟航司，仅用于模拟飞行交流，与现实航司无关。</p></div>')
     return render(html, '大事记')
@@ -11445,7 +11445,7 @@ FEATURE_HELP = [
         ('合作咨询', '「合作咨询」提交称呼、联系方式和合作内容；管理员在页面下方处理咨询记录。'),
         ('合作伙伴/分公司管理', '管理员在「合作伙伴」「分公司」页顶部可添加；每个卡片有「编辑」「删除」按钮。'),
         ('组织结构', '「组织结构」按董事长、副董事长、管理员、机长、副驾驶、管制、导航员、学员分组展示成员。'),
-        ('航司大事记', '「航司大事记」查看 CHYFLY的发展时间线。'),
+        ('航司大事记', '「航司大事记」查看 CHYFLY 的发展时间线。'),
         ('关于', '「关于」查看航司简介、基地、机队和免责声明。'),
         ('新手指南', '「新手指南」给出 7 步上手指引和常用功能快捷入口。'),
     ]),
@@ -11763,7 +11763,7 @@ def today_page():
 @app.route('/manual')
 def manual_page():
     chapters = [
-        ('第一章 总则', 'CHYFLY是一个虚拟航司，所有成员在 RFS 等模拟飞行环境中活动。本手册是模拟飞行参考，不构成真实运行依据。'),
+        ('第一章 总则', 'CHYFLY 是一个虚拟航司，所有成员在 RFS 等模拟飞行环境中活动。本手册是模拟飞行参考，不构成真实运行依据。'),
         ('第二章 成员与职位', '成员注册后为「成员」，可在「编辑资料」完善资料并选择分公司；通过积累积分、参加晋升考试和向管理员申请，可获得副驾驶、机长、管制、导航员、学员等职位。'),
         ('第三章 飞行记录与积分', '每次模拟飞行后在「飞行记录」提交航线、机型、分钟和日期，系统按规则加分；积分用于排行榜、晋升门槛、积分商城和证书等。'),
         ('第四章 晋升与考核', '申请副驾驶及以上职位前需通过「晋升考试」（至少答对 8/11 题），并满足对应积分门槛；管理员在后台审核。'),
@@ -11773,7 +11773,7 @@ def manual_page():
         ('第八章 免责声明', '本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益，仅用于模拟飞行交流。'),
     ]
     cards = ''.join('<div class="card"><h3>%s</h3><p>%s</p></div>' % (esc_html(t), esc_html(b)) for t, b in chapters)
-    html = '<h2 class="pagetitle">运行手册</h2><p class="pagesub">CHYFLY模拟运行手册（精简版）</p>' + cards
+    html = '<h2 class="pagetitle">运行手册</h2><p class="pagesub">CHYFLY 模拟运行手册（精简版）</p>' + cards
     return render(html, '运行手册')
 
 
@@ -13258,8 +13258,10 @@ def _seed_site_defaults():
         # 品牌统一迁移（旧数据里仍可能保留 CHY国际航空集团）
         db.execute("UPDATE companies SET name='CHYFLY' WHERE code='CHY'")
         db.execute("UPDATE branches SET description=REPLACE(description,'CHY国际航空集团','CHYFLY') WHERE description LIKE '%CHY国际航空集团%'")
+        db.execute("UPDATE branches SET description=REPLACE(description,'CHY 国际航空集团','CHYFLY ') WHERE description LIKE '%CHY 国际航空集团%'")
         db.execute("UPDATE branches SET description=REPLACE(description,'CHYFLY总部','CHYFLY 总部') WHERE description LIKE 'CHYFLY总部%'")
         db.execute("UPDATE partners SET description=REPLACE(description,'CHY国际航空集团','CHYFLY') WHERE description LIKE '%CHY国际航空集团%'")
+        db.execute("UPDATE partners SET description=REPLACE(description,'CHY 国际航空集团','CHYFLY ') WHERE description LIKE '%CHY 国际航空集团%'")
         db.execute("UPDATE partners SET description=REPLACE(description,'CHYFLY为','CHYFLY 为') WHERE description LIKE 'CHYFLY为%'")
         db.execute("UPDATE mail_settings SET sender_name='CHYFLY' WHERE sender_name='CHY国际航空集团'")
         db.commit()
