@@ -11712,7 +11712,7 @@ FEATURE_HELP = [
 
 
 FEATURE_HELP.append(('八、新增工具与知识库（300 项）', [
-    ('飞行计算器（20 个）', '在「更多功能 → 飞行员工具」或直接访问：起降跑道推荐、起飞/着陆性能估算、爬升梯度、载荷因子/失速速度、等待航线、应答机编码、呼号验证、RVR 换算、字母读音练习、数字读法练习、陆空通话情景练习、气压高度、燃油续航、大圆中点与方位、侧风极限、滑行时间、云底高度、QNH/QFE 换算、飞行高度层换算。每个工具输入参数后点按钮就能得到结果。'),
+    ('飞行计算器（20 个）', '在「更多功能 → 飞行员工具」或直接访问：起降跑道推荐、起飞/着陆性能估算、爬升梯度、载荷因子/失速速度、等待航线、应答机编码、用户名/呼号验证、RVR 换算、字母读音练习、数字读法练习、陆空通话情景练习、气压高度、燃油续航、大圆中点与方位、侧风极限、滑行时间、云底高度、QNH/QFE 换算、飞行高度层换算。每个工具输入参数后点按钮就能得到结果。'),
     ('航空知识库（20 篇）', '在「更多功能 → 知识库与指南」或访问 /kb：仪表速查、灯光速查、滑行道标志、尾流分类、VFR/IFR 标准、NOTAM 入门、METAR/TAF 示例、航空英语、注册号前缀、ICAO 前缀、航空名言、航空先驱、经典机型、航图教程、RFS 新手指南、连飞指南、安全文化、应急通话、气象基础。'),
     ('社区互动增强', '公告/更新可搜索、按阅读数排序、收藏和查看点赞名单；讨论区按最新/最热/最多回复/最新回复排序、按标签筛选（显示每个标签的帖子数）、回复有楼层号和点赞、可引用和删除自己的回复；发帖或回复里用 @呼号 可以提醒对方；涂装新增详情页、浏览数、1~5 星评分、按作者/机型/收藏排序；活动可留言、照片可删除、新增「我的活动」；成员列表可按等级筛选；通知可单条删除。'),
     ('个人中心增强', '个人主页可记录访客（/visitors）、显示加入天数、获赞与评论数、梦想机型/愿望单、个人主题色，并可复制飞行数据；年度报告 /yearly；我的评论 /my-comments；我的讨论 /my-forum；我的任务 /my-tasks；等级权益 /levels；徽章和名片可复制分享文本；收藏可导出 JSON；编辑资料可设置隐藏飞行记录。'),
@@ -12122,25 +12122,25 @@ def squawk_page():
 
 @app.route('/callsigncheck')
 def callsigncheck_page():
-    html = r"""<h2 class="pagetitle">呼号 / 航班号验证</h2>
-<p class="pagesub">检查 CHY 呼号和航班号格式</p>
+    html = r"""<h2 class="pagetitle">用户名 / 呼号 / 航班号验证</h2>
+<p class="pagesub">检查用户名、CHY 呼号和航班号格式</p>
 <div class="card form"><h3>输入</h3>
-<label>呼号或航班号<input id="csIn" placeholder="如 CHY123 / CHY9921"></label>
+<label>用户名 / 呼号或航班号<input id="csIn" placeholder="如 alice / CHY9921 / CHY123"></label>
 <div class="actions"><button class="btn" id="csGo" type="button">验证</button></div>
 <div class="rawbox" id="csOut" style="margin-top:12px">—</div>
-<p class="muted" style="font-size:12px">本站呼号规则：以 CHY 开头 + 至少 2 位字母数字（总长 5~10）。模拟航班号常见格式：CHY + 3~4 位数字。</p></div>
+<p class="muted" style="font-size:12px">用户名规则：2–16 位，中英文/数字/下划线，不能是纯 4 位数字；CHY 呼号规则：以 CHY 开头 + 至少 2 位字母数字（总长 5~10）。模拟航班号常见格式：CHY + 3~4 位数字。</p></div>
 <script>
 (function(){
   function el(id){return document.getElementById(id);}
   el('csGo').onclick=function(){
     var v=(el('csIn').value||'').trim().toUpperCase(), out=el('csOut');
     if(!v){out.textContent='请输入内容'; return;}
-    var ok=/^CHY[A-Z0-9]{2,7}$/.test(v), fn=/^CHY\d{3,4}$/.test(v);
-    out.textContent=v+'：'+(ok?'✅ 符合本站呼号格式':'❌ 不符合 CHY 呼号格式')+' ｜ 模拟航班号格式：'+(fn?'✅':'❌ 非 CHY+3~4 位数字');
+    var uok=/^[A-Za-z0-9_\u4e00-\u9fff]{2,16}$/.test(v) && !/^\d{4}$/.test(v), ok=/^CHY[A-Z0-9]{2,7}$/.test(v), fn=/^CHY\d{3,4}$/.test(v);
+    out.textContent=v+'：'+((uok||ok)?'✅ 符合本站用户名/呼号格式':'❌ 不符合用户名/呼号格式')+' ｜ 模拟航班号格式：'+(fn?'✅':'❌ 非 CHY+3~4 位数字');
   };
 })();
 </script>"""
-    return render(html, '呼号验证')
+    return render(html, '用户名/呼号验证')
 
 
 @app.route('/rvr')
