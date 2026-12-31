@@ -1424,11 +1424,26 @@ html[data-theme="dark"] .home-feature:hover{box-shadow:0 24px 58px #00000066,ins
 }
 """
 
+CSS += """
+/* 登录后的 AppShell 侧边栏（桌面端） */
+@media (min-width:901px){
+  body.has-sidebar .topbar{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:#fbfbfd!important}
+  body.has-sidebar .topbar .ham{display:none!important}
+  body.has-sidebar .topbar .menu{display:flex!important;position:fixed;left:0;top:57px;right:auto;bottom:0;width:224px;max-height:none;border-radius:0;border:0;border-right:1px solid var(--border);background:var(--nav-panel-bg,#fbfbfd);box-shadow:none;padding:12px 10px;gap:2px;z-index:94;overflow-y:auto}
+  body.has-sidebar .topbar .menuclose{display:none}
+  body.has-sidebar .flashwrap,body.has-sidebar .sitenotice{margin-left:224px;width:calc(100% - 224px)}
+  body.has-sidebar main.wrap{margin-left:224px;width:calc(100% - 224px);max-width:calc(100% - 224px)}
+  body.has-sidebar .footer{margin-left:224px;width:calc(100% - 224px);max-width:none}
+}
+"""
+
 
 def render(content, title='首页', mainclass='', bodyclass=''):
     import re
     db = get_db()
     u = current_user()
+    if u and not bodyclass and request.path not in ('/', '/login', '/register', '/forgot', '/about', '/terms', '/privacy', '/cookies', '/status'):
+        bodyclass = 'has-sidebar'
     html = BASE.replace('{{ title }}', title).replace('{{ css }}', CSS)
     html = html.replace('{{ mainclass }}', mainclass)
     html = html.replace('{{ bodyclass }}', bodyclass)
@@ -6998,6 +7013,7 @@ drawSeat();
 @app.route('/changelog')
 def changelog_page():
     versions = [
+        ('v4.8', '2026-12-31', '视觉阶段 2：登录后的桌面端改为 AppShell 左侧固定导航（侧边栏），内容区、通知和页脚自动让位；首页/登录/注册/关于/政策页保持无侧边栏；移动端继续使用抽屉菜单。原有菜单项和 312 项功能不变。'),
         ('v4.7', '2026-12-31', '视觉阶段 1：首页改为极简 Hero、功能中心入口和近期活动；登录页改为左右分栏实景布局；顶栏改为 CHYFLY 图标+文字，减少顶部装饰；新增 Cookie 政策与服务状态页。原有 312 项功能、数据和入口均保留，设计参考 CTYFLY-WEB 的玻璃拟态风格并独立实现。'),
         ('v4.6', '2026-12-31', '注册页升级为左右分栏布局：新增 4 位 CID（注册后不可修改，支持随机生成，每会话限 15 次）、用户名改为 2–16 位中英文/数字/下划线（不再强制 CHY 开头，但保留老账号兼容）、QQ 号选填并自动绑定 QQ 头像、确认密码、用户政策/隐私协议勾选；密码规则改为 8–64 位且含字母和数字。登录支持 CID/用户名/邮箱，老账号自动分配 CID。注册仍保留邮箱验证码，邀请改为通过邀请链接传入。功能数更新为 312 项。'),
         ('v4.5', '2026-12-31', 'CHYFLY 邮件系统升级：验证码邮件改为卡片式品牌版式，发件与链接使用 CHYFLY 自己的地址；新增「初次放行」成就（签发第一份签派单，奖励 1000 积分）和成就解锁邮件；晋升申请通过/未通过也会发邮件。新增职员申请与面试流程：成员提交申请，管理员安排两个面试时间并发送邀请邮件，成员通过邮件链接选择时间，面试后管理员给出通过/未通过结论并发送结果邮件。功能数更新为 311 项。'),
