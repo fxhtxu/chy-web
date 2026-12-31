@@ -1835,7 +1835,7 @@ def home():
     body = frag('''<div class="home-page">
 <section class="home-hero">
   <h1>CHYFLY</h1>
-  <p class="home-sub">加入我们，体验最真实的连飞乐趣</p>
+  <p class="home-sub">从第一次连飞开始，和 CHYFLY 一起飞</p>
   <div class="home-actions">
     {% if user %}
     <a class="btn big" href="/profile">进入工作台</a>
@@ -2339,8 +2339,8 @@ def register():
         style = AUTH_STYLE
         left = ('<div class="reg-visual">'
                 '<div class="rv-brand"><img src="/icon.png" alt=""><span>CHYFLY</span></div>'
-                '<div class="rv-content"><h1>加入 CHYFLY，<br>从第一次连飞开始</h1>'
-                '<p>训练 · 考核 · 连飞 · 和飞友一起飞</p></div>'
+                '<div class="rv-content"><h1>加入 CHYFLY，<br>开始你的连飞旅程</h1>'
+                '<p>训练 · 考核 · 连飞 · 一起飞</p></div>'
                 '<div class="rv-src">图片：<a href="https://unsplash.com" target="_blank" rel="noopener">Unsplash</a></div>'
                 '</div>')
         parts = []
@@ -2508,8 +2508,8 @@ def login():
                 '登录需要密码 + 人机验证；同一 IP 多次失败会临时限制登录。邮件验证码尚未配置，注册和忘记密码暂时使用验证信息。')
         left = ('<div class="reg-visual">'
                 '<div class="rv-brand"><img src="/icon.png" alt=""><span>CHYFLY</span></div>'
-                '<div class="rv-content"><h1>每一次飞行，<br>都从廊桥开始</h1>'
-                '<p>训练 · 考核 · 连飞 · 和飞友一起飞</p></div>'
+                '<div class="rv-content"><h1>让每一次起飞，<br>都更接近真实</h1>'
+                '<p>训练 · 考核 · 连飞 · 一起飞</p></div>'
                 '<div class="rv-src">图片：<a href="https://unsplash.com" target="_blank" rel="noopener">Unsplash</a></div>'
                 '</div>')
         parts = []
