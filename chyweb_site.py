@@ -759,14 +759,8 @@ BASE = """<!doctype html>
 <header class="topbar">
   <div class="wrap">
     <a class="brand" href="/">
-      <img class="brandlogo" src="/logo.png?v=20261231" alt="CHYFLY">
-      <span class="brandtext">CHYFLY<small>CHYFLY Virtual Airline</small></span>
-    </a>
-    <a class="ctybadge" href="https://www.ccflysim.cn" target="_blank" rel="noopener" title="垂天云集团（CTY）旗下公司">
-      CTY 旗下公司
-    </a>
-    <a class="hqlink" href="https://www.ccflysim.cn" target="_blank" rel="noopener" title="垂天云总部官网">
-      <span class="hqdot"></span>垂天云总部 · www.ccflysim.cn
+      <img class="brandlogo" src="/icon.png" alt="CHYFLY">
+      <span class="brandtext">CHYFLY</span>
     </a>
     <span class="utcclock" id="utcClock"></span>
     <button class="ham" onclick="document.getElementById('menu').classList.toggle('open')" aria-label="菜单">
@@ -818,7 +812,7 @@ BASE = """<!doctype html>
   <div class="ctyfoot">本公司为 <b>CTY 垂天云集团</b> 旗下公司</div>
   <div class="hqfoot">垂天云总部官网：<a href="https://www.ccflysim.cn" target="_blank" rel="noopener">www.ccflysim.cn</a></div>
   <div class="muted">虚拟航司 · 免责声明：本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</div>
-  <div class="muted" style="margin-top:4px">访问量 {{ visit_count }} · <a href="#" onclick="chyCopyLink();return false">复制本页链接</a> · <a href="#" onclick="chyCycleAccent();return false">切换主题色</a> · <a href="#" onclick="chyShortcuts();return false">快捷键</a><br><a href="/features">功能帮助</a> · <a href="/official">官方平台（CAAC / eAIP）</a> · <a href="/privacy">免责声明与隐私说明</a> · <a href="/glossary">航空词典</a> · <a href="/stats">数据统计</a> · <a href="/partners">合作伙伴</a> · <a href="/branches">分公司</a> · <a href="/cooperation">合作咨询</a> · <a href="/sitemap">站点地图</a></div>
+  <div class="muted" style="margin-top:4px">访问量 {{ visit_count }} · <a href="#" onclick="chyCopyLink();return false">复制本页链接</a> · <a href="#" onclick="chyCycleAccent();return false">切换主题色</a> · <a href="#" onclick="chyShortcuts();return false">快捷键</a><br><a href="/features">功能帮助</a> · <a href="/terms">用户政策</a> · <a href="/privacy">免责声明与隐私说明</a> · <a href="/cookies">Cookie 政策</a> · <a href="/status">服务状态</a> · <a href="/official">官方平台（CAAC / eAIP）</a> · <a href="/glossary">航空词典</a> · <a href="/stats">数据统计</a> · <a href="/partners">合作伙伴</a> · <a href="/branches">分公司</a> · <a href="/cooperation">合作咨询</a> · <a href="/sitemap">站点地图</a></div>
 </div></footer>
 <script>
 (function(){
@@ -944,7 +938,7 @@ main{flex:1}
  border-bottom:1px solid var(--lg-seam);box-shadow:inset 0 1px 0 var(--lg-rim),0 10px 30px #00000014}
 .topbar .wrap{display:flex;align-items:center;justify-content:space-between;min-height:var(--topbar-h);gap:14px}
 .brand{display:flex;align-items:center;gap:10px;color:var(--text);text-decoration:none;white-space:nowrap}
-.brandlogo{height:42px;width:auto;border-radius:8px;display:block}
+.brandlogo{height:32px;width:auto;border-radius:8px;display:block}
 [data-theme="dark"] .brandlogo{background:#fff;padding:2px}
 .brandtext{font-weight:700;font-size:15px;line-height:1.2;letter-spacing:-.3px}
 .brandtext small{display:block;font-weight:400;font-size:10.5px;color:var(--text-2)}
@@ -1384,6 +1378,52 @@ CSS += """
 }
 """
 
+CSS += """
+.topbar .wrap{max-width:none;padding:0 20px}
+.utcclock{margin-left:14px;margin-right:auto}
+/* 首页：CHYFLY 玻璃拟态极简版 */
+.home-page{max-width:920px;margin:0 auto;padding:0 0 36px}
+.home-hero{padding:64px 20px 30px;text-align:center}
+.home-hero h1{font-size:44px;font-weight:700;letter-spacing:-1.2px;line-height:1.15;margin:0}
+.home-sub{color:var(--text-2);font-size:16px;margin:12px auto 28px;max-width:520px}
+.home-actions{display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap}
+.home-qq{background:#12b7f5}
+.home-qq:hover{background:#0da8e4}
+.home-feature{position:relative;display:flex;align-items:center;gap:18px;margin-top:6px;padding:18px 22px;overflow:hidden;border-radius:24px;border:1px solid var(--glass-border);background:linear-gradient(145deg,var(--glass-strong),var(--glass));color:inherit;text-decoration:none;backdrop-filter:blur(26px) saturate(180%);-webkit-backdrop-filter:blur(26px) saturate(180%);box-shadow:0 18px 48px #1e5aa01c,inset 0 1px 0 #ffffffe6;transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease}
+.home-feature:hover{transform:translateY(-3px);border-color:#5cb4ff73;box-shadow:0 24px 58px #1e64aa2b,inset 0 1px 0 #fffffff2;text-decoration:none}
+.home-feature-glow{position:absolute;right:12%;top:-90%;width:280px;height:240px;border-radius:50%;background:radial-gradient(circle,#5eb8ff38,transparent 68%);filter:blur(12px);pointer-events:none}
+.home-feature-mark{position:relative;flex:none;width:68px;height:68px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 24px #0b6ed22e}
+.home-feature-mark img{width:46px;height:46px;object-fit:contain;display:block}
+.home-feature-copy{position:relative;display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
+.home-feature-copy b{font-size:16px;font-weight:700;color:var(--text);letter-spacing:.01em}
+.home-feature-copy small{font-size:12px;color:var(--text-2);line-height:1.5}
+.home-feature-cta{position:relative;flex:none;display:inline-flex;align-items:center;padding:7px 12px;border-radius:999px;background:#ffffff57;border:1px solid var(--glass-border);color:var(--text-2);font-size:11.5px;font-weight:600}
+.home-feature:hover .home-feature-cta{background:var(--blue);color:#fff;border-color:var(--blue)}
+.home-events{margin-top:44px}
+.home-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;font-size:15px;font-weight:700}
+.home-section-head a{font-size:12px;font-weight:500;color:var(--text-2)}
+.home-event{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0;border-bottom:1px solid var(--border);color:inherit;text-decoration:none}
+.home-event:hover{text-decoration:none}
+.home-event:hover .home-event-main b{color:var(--blue)}
+.home-event-main{display:flex;flex-direction:column;gap:3px;min-width:0}
+.home-event-main b{font-size:15px;font-weight:600}
+.home-event-main small{font-size:12px;color:var(--text-2);letter-spacing:.2px}
+.home-event .tag{flex:none}
+.home-empty{padding:24px 0;color:var(--text-2);font-size:13px}
+html[data-theme="dark"] .home-feature{box-shadow:0 18px 48px #00000052,inset 0 1px 0 #ffffff1f}
+html[data-theme="dark"] .home-feature:hover{box-shadow:0 24px 58px #00000066,inset 0 1px 0 #ffffff29}
+@media(max-width:620px){
+ .home-hero{padding:44px 16px 24px}
+ .home-hero h1{font-size:34px}
+ .home-sub{font-size:14px;margin-bottom:22px}
+ .home-feature{padding:14px 16px;gap:12px;border-radius:20px}
+ .home-feature-mark{width:52px;height:52px}
+ .home-feature-mark img{width:36px;height:36px}
+ .home-feature-cta{display:none}
+ .home-events{margin-top:34px}
+}
+"""
+
 
 def render(content, title='首页', mainclass='', bodyclass=''):
     import re
@@ -1775,108 +1815,54 @@ def _backfill_badge_unlocks():
 @app.route('/')
 def home():
     db = get_db()
-    n_user = db.execute('SELECT COUNT(*) c FROM users WHERE username NOT IN ("admin")').fetchone()['c']
-    n_task = db.execute('SELECT COUNT(*) c FROM tasks').fetchone()['c']
-    n_post = db.execute('SELECT COUNT(*) c FROM posts').fetchone()['c']
-    n_liv = db.execute('SELECT COUNT(*) c FROM liveries').fetchone()['c']
-    tip = random.choice(DAILY_TIPS)
-    latest_post = db.execute("SELECT id,title,created_at FROM posts WHERE kind='announcement' ORDER BY pinned DESC, id DESC LIMIT 1").fetchone()
-    latest_event = db.execute("SELECT title,event_time FROM events WHERE event_time>=? ORDER BY event_time LIMIT 1",
-                              (datetime.now().strftime('%Y-%m-%dT%H:%M'),)).fetchone()
-    new_members = db.execute('SELECT id,username FROM users ORDER BY id DESC LIMIT 6').fetchall()
-    online_users = db.execute('SELECT id,username FROM users WHERE last_seen >= ? ORDER BY last_seen DESC LIMIT 10',
-                              ((datetime.now() - timedelta(minutes=5)).strftime('%Y-%m-%d %H:%M:%S'),)).fetchall()
-    parts = []
-    if latest_post:
-        parts.append('<p>📢 最新公告：<a href="/posts/%d"><b>%s</b></a> <span class="muted">%s</span></p>'
-                     % (latest_post['id'], esc_html(latest_post['title']), latest_post['created_at'][:16]))
-    if latest_event:
-        parts.append('<p>✈️ 下一场活动：<b>%s</b> <span class="muted">%s</span></p>'
-                     % (esc_html(latest_event['title']), esc_html((latest_event['event_time'] or '').replace('T', ' '))))
-    if new_members:
-        parts.append('<p>👥 新成员：%s</p>' % '、'.join('<a href="/member/%d">%s</a>' % (m['id'], esc_html(m['username'])) for m in new_members))
-    if online_users:
-        parts.append('<p>🟢 当前在线（%d）：%s</p>' % (len(online_users), '、'.join('<a href="/member/%d">%s</a>' % (m['id'], esc_html(m['username'])) for m in online_users)))
-    latest_html = '<div class="card" style="margin-top:16px"><h3>最新动态</h3>' + ''.join(parts) + '</div>'
-    body = frag('''<section class="hero">
-<img class="hero-logo" src="/logo.png?v=20261231" alt="CHYFLY">
-<h1>CHYFLY</h1>
-<p class="ctyline">本公司为 <b>CTY 垂天云集团</b> 旗下公司</p>
-<p class="hero-sub">武汉天河主基地 · 成都双流副基地 · 厦门高崎 / 成都天府基地 · 空客/波音全系机队 · RFS 连飞</p>
-<div class="hero-actions"><a class="btn big" href="/register">加入我们</a> <a class="btn big ghost" href="/routes">热门航线</a></div>
+    now = datetime.now().strftime('%Y-%m-%dT%H:%M')
+    events = db.execute(
+        "SELECT e.id, e.title, e.route, e.event_time, "
+        "(SELECT COUNT(*) FROM event_signups s WHERE s.event_id=e.id) AS c "
+        "FROM events e WHERE e.event_time>=? ORDER BY e.event_time LIMIT 5",
+        (now,)).fetchall()
+    event_html = []
+    for e in events:
+        route = (e['route'] or '—')
+        etime = (e['event_time'] or '').replace('T', ' ')[:16]
+        event_html.append(
+            '<a class="home-event" href="/events/%d">'
+            '<span class="home-event-main"><b>%s</b><small>%s · %s</small></span>'
+            '<span class="tag">%d 人报名</span></a>'
+            % (e['id'], esc_html(e['title']), esc_html(route), esc_html(etime), int(e['c'] or 0)))
+    if not event_html:
+        event_html = ['<div class="home-empty">近期暂无活动，<a href="/events">去发布或查看全部活动</a></div>']
+    body = frag('''<div class="home-page">
+<section class="home-hero">
+  <h1>CHYFLY</h1>
+  <p class="home-sub">加入我们，体验最真实的连飞乐趣</p>
+  <div class="home-actions">
+    {% if user %}
+    <a class="btn big" href="/profile">进入工作台</a>
+    <a class="btn big ghost" href="/features">功能中心</a>
+    {% else %}
+    <a class="btn big" href="/register">立即注册</a>
+    <a class="btn big ghost" href="/login">立即登录</a>
+    {% endif %}
+    <a class="btn big home-qq" href="/cooperation">加入QQ群</a>
+  </div>
 </section>
-<div class="disclaimer"><b>免责声明：</b>本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益，仅用于模拟飞行交流。</div>
-<div class="card" style="margin-top:14px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
-<span style="font-size:11px;letter-spacing:.14em;color:var(--text-2);font-weight:700">CAAC SAFE FLIGHT · 中国民航</span>
-<span style="font-size:13px">运输航空持续安全飞行 <b id="caacDays">—</b> 天 <span class="muted">（自 2022-03-22）</span> · 北京时间 <b id="bjClock">--:--</b></span>
-</div>
-<script>
-(function(){
-  function p(n){return n<10?'0'+n:''+n;}
-  var start=Date.UTC(2022,2,22);
-  var days=Math.floor((Date.now()-start)/86400000);
-  var el=document.getElementById('caacDays'); if(el) el.textContent=days;
-  function tick(){var d=new Date(); var t=new Date(d.getTime()+8*3600000); var c=document.getElementById('bjClock'); if(c) c.textContent=p(t.getUTCHours())+':'+p(t.getUTCMinutes());}
-  tick(); setInterval(tick,30000);
-})();
-</script>
-<div class="card" style="text-align:center;margin-top:14px">本站目前共有 <b>312</b> 项功能 · <a href="/features"><b>功能帮助与使用说明 →</b></a></div>
-<section class="stats">
-<div class="card stat"><div class="num">{{ n_user }}</div><div class="lbl">成员</div></div>
-<div class="card stat"><div class="num">{{ n_task }}</div><div class="lbl">执飞任务</div></div>
-<div class="card stat"><div class="num">{{ n_post }}</div><div class="lbl">公告与更新</div></div>
-<div class="card stat"><div class="num">{{ n_liv }}</div><div class="lbl">涂装作品</div></div>
+
+<a class="home-feature" href="/features">
+  <span class="home-feature-glow"></span>
+  <span class="home-feature-mark"><img src="/icon.png" alt=""></span>
+  <span class="home-feature-copy">
+    <b>CHYFLY 功能中心</b>
+    <small>飞行计划、签派、天气、考核、社区与 312 项功能</small>
+  </span>
+  <span class="home-feature-cta">进入功能中心 →</span>
+</a>
+
+<section class="home-events">
+  <div class="home-section-head"><span>近期活动</span><a href="/events">全部活动 →</a></div>
+  {{ event_html|safe }}
 </section>
-<div class="two-col">
-<div class="card"><h3>机队规模</h3>
-<p><b>空客系：</b>A320 全部飞机 · A330 全部飞机 · A350-1000</p>
-<p><b>波音系：</b>B737-800 · B777 · B787-10 · B787-9</p></div>
-<div class="card"><h3>航司基地</h3>
-<p>主基地：武汉天河机场（ZHHH）</p><p>副基地：成都双流机场（ZUUU）</p><p>基地：厦门高崎机场（ZSAM）· 成都天府机场（ZUTF）</p></div>
-</div>
-<div class="card" style="margin-top:16px"><h3>飞行员工具</h3><div class="chips">
-<a class="chip" href="/checkin">每日签到</a>
-<a class="chip" href="/flightplan">飞行计划</a>
-<a class="chip" href="/fuelcalc">燃油计算</a>
-<a class="chip" href="/windcalc">风分量计算</a>
-<a class="chip" href="/units">单位换算</a>
-<a class="chip" href="/worldclock">世界时钟</a>
-<a class="chip" href="/boardingpass">电子登机牌</a>
-<a class="chip" href="/weather">基地天气</a>
-<a class="chip" href="/events">连飞活动</a>
-<a class="chip" href="/dispatch">签派系统</a>
-<a class="chip" href="/aircraft-reg">机身档案</a>
-<a class="chip" href="/spotter">拍机墙</a>
-<a class="chip" href="/forum">讨论区</a>
-<a class="chip" href="/randomroute">随机航线</a>
-<a class="chip" href="/compare">机型对比</a>
-<a class="chip" href="/quiz">飞行知识问答</a>
-<a class="chip" href="/seatmap">座位图</a>
-<a class="chip" href="/points">积分明细</a>
-<a class="chip" href="/apply">晋升申请</a>
-<a class="chip" href="/atc-exam">管制考试</a>
-<a class="chip" href="/exams">考核中心</a>
-<a class="chip" href="/atc">管制席位</a>
-<a class="chip" href="/daily">每日任务</a>
-<a class="chip" href="/shop">积分商城</a>
-<a class="chip" href="/certificate">飞行证书</a>
-<a class="chip" href="/stats">数据统计</a>
-<a class="chip" href="/tools">更多功能</a>
-</div></div>
-<div class="card" style="margin-top:16px"><h3>今日飞行小知识</h3><p>{{ tip }}</p></div>{{ latest_html|safe }}
-<div class="card" style="margin-top:16px"><h3>基地实时天气</h3><div id="homeWx"><span class="muted">加载中…</span></div></div>
-<script>
-(function(){
-  var B=[['ZHHH','武汉天河'],['ZUUU','成都双流'],['ZSAM','厦门高崎'],['ZUTF','成都天府']];
-  function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
-  Promise.all(B.map(function(b){return fetch('https://gzh.voidfly.cn/api/atis?icao='+b[0]).then(function(r){return r.json();}).then(function(j){return {b:b,d:j&&j.data||null};}).catch(function(){return {b:b,d:null};});})).then(function(arr){
-    document.getElementById('homeWx').innerHTML='<div class="kvgrid">'+arr.map(function(x){
-      if(!x.d) return '<div class="kv"><span>'+x.b[1]+'（'+x.b[0]+'）</span><b>获取失败</b></div>';
-      return '<div class="kv"><span>'+x.b[1]+'（'+x.b[0]+'）</span><b style="font-size:12px;font-weight:500">'+esc(x.d.metarRaw||x.d.atisText||'--')+'</b></div>';
-    }).join('')+'</div>';
-  });
-})();
-</script>''', n_user=n_user, n_task=n_task, n_post=n_post, n_liv=n_liv, tip=tip, latest_html=latest_html)
+</div>''', event_html=''.join(event_html))
     return render(body, '首页')
 
 
@@ -2294,17 +2280,11 @@ def cid_random():
     return jsonify({'ok': True, 'cid': c})
 
 
-@app.route('/register', methods=['GET', 'POST'])
-def register():
-    db = get_db()
-
-    def reg_page(invite=''):
-        mr = _mail_ready()
-        style = """<style>
+AUTH_STYLE = """<style>
 body.auth-page{background:#f5f6fa!important;color:#1d1d1f!important}
 body.auth-page .topbar{position:static!important;background:#fff!important;border-bottom:1px solid #ececf0!important;box-shadow:none!important;backdrop-filter:none!important}
 body.auth-page .topbar .ctybadge,body.auth-page .topbar .hqlink,body.auth-page .topbar .ham,body.auth-page .topbar .menu{display:none!important}
-body.auth-page .brandtext{display:none!important}
+body.auth-page .brandtext{color:#111!important}
 body.auth-page .brandtext small{color:#8a8a94!important}
 body.auth-page .utcclock{color:#6e6e73!important}
 body.auth-page .footer,body.auth-page .sitenotice,body.auth-page .mobnav{display:none!important}
@@ -2348,6 +2328,15 @@ html[data-theme="dark"] body.auth-page{background:#f5f6fa!important;color:#1d1d1
 html[data-theme="dark"] body.auth-page .topbar{background:#fff!important}
 html[data-theme="dark"] body.auth-page .brandtext{color:#111!important}
 </style>"""
+
+
+@app.route('/register', methods=['GET', 'POST'])
+def register():
+    db = get_db()
+
+    def reg_page(invite=''):
+        mr = _mail_ready()
+        style = AUTH_STYLE
         left = ('<div class="reg-visual">'
                 '<div class="rv-brand"><img src="/icon.png" alt=""><span>CHYFLY</span></div>'
                 '<div class="rv-content"><h1>加入 CHYFLY，<br>从第一次连飞开始</h1>'
@@ -2517,22 +2506,35 @@ def login():
         note = ('登录需要密码 + 人机验证；同一 IP 多次失败会临时限制登录。注册和忘记密码使用邮箱验证码，登录不需要验证码。'
                 if _mail_ready() else
                 '登录需要密码 + 人机验证；同一 IP 多次失败会临时限制登录。邮件验证码尚未配置，注册和忘记密码暂时使用验证信息。')
-        return (('<div class="auth-card"><h2>登录</h2>'
-                '<p class="muted">欢迎回到 CHYFLY</p>'
-                '<form method="post" autocomplete="off">'
-                '<label>CID / 用户名 / 邮箱<input name="username" required placeholder="CID、用户名或邮箱"></label>'
-                '<label>密码<input type="password" name="password" required></label>'
-                '<label>人机验证：%s = ?<input name="cap" required inputmode="numeric" placeholder="请输入答案"></label>'
-                '<input type="hidden" name="jsk" id="loginJsk">'
-                '<button class="btn full" type="submit">登录</button></form>'
-                '<p class="muted" style="font-size:12px">' + note + '</p>'
-                '<p class="muted center">还没有账号？<a href="/register">立即注册</a> ｜ <a href="/forgot">忘记密码</a></p></div>'
-                '<script>document.getElementById("loginJsk").value=String(Number("%s")*7+13);</script>') % (cap_q, chal))
+        left = ('<div class="reg-visual">'
+                '<div class="rv-brand"><img src="/icon.png" alt=""><span>CHYFLY</span></div>'
+                '<div class="rv-content"><h1>每一次飞行，<br>都从廊桥开始</h1>'
+                '<p>训练 · 考核 · 连飞 · 和飞友一起飞</p></div>'
+                '<div class="rv-src">图片：<a href="https://unsplash.com" target="_blank" rel="noopener">Unsplash</a></div>'
+                '</div>')
+        parts = []
+        parts.append('<div class="regsplit">' + left + '<div class="reg-panel"><div class="reg-box">')
+        parts.append('<img class="reg-mark" src="/icon.png" alt="CHYFLY">')
+        parts.append('<h2>登录 CHYFLY</h2><p class="reg-sub">使用 CID、用户名或邮箱登录</p>')
+        parts.append('<form method="post" autocomplete="off">')
+        parts.append('<div class="rg-field"><label for="loginName">CID / 用户名 / 邮箱</label>'
+                     '<input type="text" id="loginName" name="username" required placeholder="CID、用户名或邮箱" autocomplete="username"></div>')
+        parts.append('<div class="rg-field"><label for="loginPw">密码</label>'
+                     '<input type="password" id="loginPw" name="password" required placeholder="请输入密码" autocomplete="current-password"></div>')
+        parts.append('<div class="rg-field"><label for="loginCap">人机验证：%s = ?</label>'
+                     '<input type="text" id="loginCap" name="cap" required inputmode="numeric" placeholder="请输入答案"></div>' % esc_html(cap_q))
+        parts.append('<input type="hidden" name="jsk" id="loginJsk">')
+        parts.append('<button class="reg-submit" type="submit">登录</button></form>')
+        parts.append('<p class="reg-links"><a href="/forgot">忘记密码？</a> · 还没有账号？<a href="/register">立即注册</a><br><a href="/" style="color:#6e6e73">← 返回首页</a></p>')
+        parts.append('<p class="rg-help" style="text-align:center;margin-top:10px">' + note + '</p>')
+        parts.append('</div></div>')
+        parts.append('<script>document.getElementById("loginJsk").value=String(Number("%s")*7+13);</script>' % chal)
+        return AUTH_STYLE + ''.join(parts)
 
     blocked = _login_blocked(ip)
     if blocked:
         flash('登录尝试过于频繁，请约 %d 分钟后再试' % ((blocked + 59) // 60), 'warn')
-        return render(login_page(*new_lchal()), '登录', 'narrow'), 429
+        return render(login_page(*new_lchal()), '登录', 'auth-main', 'auth-page'), 429
     if request.method == 'GET':
         cu = current_user()
         if cu:
@@ -2546,14 +2548,14 @@ def login():
         if 'Mozilla/' not in ua:
             _login_fail(ip)
             flash('检测到自动化登录，请使用浏览器访问', 'warn')
-            return render(login_page(*new_lchal()), '登录', 'narrow'), 403
+            return render(login_page(*new_lchal()), '登录', 'auth-main', 'auth-page'), 403
         host = request.host
         origin = request.headers.get('Origin', '')
         referer = request.headers.get('Referer', '')
         sfs = request.headers.get('Sec-Fetch-Site', '')
         if not ((origin and host in origin) or (referer and host in referer) or sfs == 'same-origin'):
             flash('请通过本站登录页面提交登录信息', 'warn')
-            return render(login_page(*new_lchal()), '登录', 'narrow'), 403
+            return render(login_page(*new_lchal()), '登录', 'auth-main', 'auth-page'), 403
         cap = session.pop('login_cap', None)
         chal = session.pop('login_chal', None)
         try:
@@ -2563,7 +2565,7 @@ def login():
         if not cap or request.form.get('cap', '').strip() != cap or not jsok:
             _login_fail(ip)
             flash('人机验证未通过，请重新输入验证码', 'warn')
-            return render(login_page(*new_lchal()), '登录', 'narrow'), 400
+            return render(login_page(*new_lchal()), '登录', 'auth-main', 'auth-page'), 400
         name = request.form.get('username', '').strip()
         pw = request.form.get('password', '')
         db = get_db()
@@ -2582,8 +2584,8 @@ def login():
         else:
             _login_fail(ip)
             flash('用户名或密码错误', 'warn')
-        return render(login_page(*new_lchal()), '登录', 'narrow')
-    return render(login_page(*new_lchal()), '登录', 'narrow')
+        return render(login_page(*new_lchal()), '登录', 'auth-main', 'auth-page')
+    return render(login_page(*new_lchal()), '登录', 'auth-main', 'auth-page')
 
 
 @app.route('/logout')
@@ -6996,6 +6998,7 @@ drawSeat();
 @app.route('/changelog')
 def changelog_page():
     versions = [
+        ('v4.7', '2026-12-31', '视觉阶段 1：首页改为极简 Hero、功能中心入口和近期活动；登录页改为左右分栏实景布局；顶栏改为 CHYFLY 图标+文字，减少顶部装饰；新增 Cookie 政策与服务状态页。原有 312 项功能、数据和入口均保留，设计参考 CTYFLY-WEB 的玻璃拟态风格并独立实现。'),
         ('v4.6', '2026-12-31', '注册页升级为左右分栏布局：新增 4 位 CID（注册后不可修改，支持随机生成，每会话限 15 次）、用户名改为 2–16 位中英文/数字/下划线（不再强制 CHY 开头，但保留老账号兼容）、QQ 号选填并自动绑定 QQ 头像、确认密码、用户政策/隐私协议勾选；密码规则改为 8–64 位且含字母和数字。登录支持 CID/用户名/邮箱，老账号自动分配 CID。注册仍保留邮箱验证码，邀请改为通过邀请链接传入。功能数更新为 312 项。'),
         ('v4.5', '2026-12-31', 'CHYFLY 邮件系统升级：验证码邮件改为卡片式品牌版式，发件与链接使用 CHYFLY 自己的地址；新增「初次放行」成就（签发第一份签派单，奖励 1000 积分）和成就解锁邮件；晋升申请通过/未通过也会发邮件。新增职员申请与面试流程：成员提交申请，管理员安排两个面试时间并发送邀请邮件，成员通过邮件链接选择时间，面试后管理员给出通过/未通过结论并发送结果邮件。功能数更新为 311 项。'),
         ('v4.4', '2026-12-30', '邮件设置新增 EmailJS 通道：没有手机号无法注册 Brevo 时，可用邮箱注册 EmailJS 并连接 Gmail，无需 SMTP 或手机号；后台可选择 Brevo / EmailJS 并填写对应字段，继续支持测试发信。邮箱验证码用途和过渡兜底规则不变。'),
@@ -7343,6 +7346,46 @@ def numberread_page():
         '</script>'
     )
     return render(html, '数字读法')
+
+
+@app.route('/cookies')
+def cookies_page():
+    html = ('<h2 class="pagetitle">Cookie 政策</h2>'
+            '<div class="card"><h3>本站使用哪些存储</h3>'
+            '<p>本站只使用必要的浏览器存储：登录/验证码所需的会话 Cookie，以及保存主题偏好的 localStorage（chy_theme）。不使用广告或跨站跟踪 Cookie。</p></div>'
+            '<div class="card"><h3>第三方接口</h3>'
+            '<p>天气、ATIS、QQ 头像等由浏览器直接访问第三方公开接口；访问这些接口时，第三方可能会收到你的 IP 和请求信息。</p></div>'
+            '<div class="card"><h3>如何管理</h3>'
+            '<p>可在浏览器设置中清除本站 Cookie 和本地存储。清除后需要重新登录，主题偏好会恢复默认。更多信息见 <a href="/privacy">免责声明与隐私说明</a>。</p></div>')
+    return render(html, 'Cookie 政策')
+
+
+@app.route('/status')
+def status_page():
+    db = get_db()
+    try:
+        users = db.execute('SELECT COUNT(*) c FROM users').fetchone()['c']
+        events = db.execute('SELECT COUNT(*) c FROM events').fetchone()['c']
+        db_ok = True
+    except Exception:
+        users = events = 0
+        db_ok = False
+    s = _mail_settings()
+    provider = (s['provider'] if s and s['provider'] else '未配置').strip()
+    mail_ok = _mail_ready()
+    html = ('<h2 class="pagetitle">服务状态</h2><p class="pagesub">CHYFLY 站点运行状态</p>'
+            '<div class="card"><h3>服务</h3><div class="kvgrid">'
+            '<div class="kv"><span>网站</span><b>运行中</b></div>'
+            '<div class="kv"><span>数据库</span><b>%s</b></div>'
+            '<div class="kv"><span>邮件服务</span><b>%s</b></div>'
+            '<div class="kv"><span>邮件通道</span><b>%s</b></div>'
+            '</div></div>'
+            '<div class="card"><h3>当前数据</h3><div class="kvgrid">'
+            '<div class="kv"><span>注册成员</span><b>%d</b></div>'
+            '<div class="kv"><span>连飞活动</span><b>%d</b></div>'
+            '</div><p class="muted" style="font-size:12px;margin-top:10px">状态页只显示概要信息，不展示任何密钥、邮箱地址或配置细节。</p></div>') % (
+                '正常' if db_ok else '异常', '已启用' if mail_ok else '未启用', provider[:20] if mail_ok else '—', int(users), int(events))
+    return render(html, '服务状态')
 
 
 @app.route('/terms')
