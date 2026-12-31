@@ -768,6 +768,7 @@ BASE = """<!doctype html>
     </button>
     <nav class="menu" id="menu">
       <button class="menuclose" type="button" onclick="document.getElementById('menu').classList.remove('open')" aria-label="收起菜单">▲ 收起</button>
+      <a class="menu-brand" href="/"><img src="/icon.png" alt=""><span>CHYFLY</span></a>
       <a href="/">主页</a>
       <a href="/members">成员</a>
       <a href="/fleet">机队规模</a>
@@ -1426,10 +1427,14 @@ html[data-theme="dark"] .home-feature:hover{box-shadow:0 24px 58px #00000066,ins
 
 CSS += """
 /* 登录后的 AppShell 侧边栏（桌面端） */
+.menu-brand{display:none}
 @media (min-width:901px){
-  body.has-sidebar .topbar{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:#fbfbfd!important}
+  body.has-sidebar .topbar{margin-left:224px;width:calc(100% - 224px);backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:#fbfbfd!important}
+  body.has-sidebar .topbar .brand{display:none!important}
+  body.has-sidebar .menu-brand{display:flex!important;align-items:center;gap:9px;padding:8px 10px 14px;margin-bottom:8px;border-bottom:1px solid var(--border);font-weight:700;font-size:15px;color:var(--text)}
+  body.has-sidebar .menu-brand img{width:28px;height:28px;border-radius:8px;display:block}
   body.has-sidebar .topbar .ham{display:none!important}
-  body.has-sidebar .topbar .menu{display:flex!important;position:fixed;left:0;top:57px;right:auto;bottom:0;width:224px;max-height:none;border-radius:0;border:0;border-right:1px solid var(--border);background:var(--nav-panel-bg,#fbfbfd);box-shadow:none;padding:12px 10px;gap:2px;z-index:94;overflow-y:auto}
+  body.has-sidebar .topbar .menu{display:flex!important;position:fixed;left:0;top:0;right:auto;bottom:0;width:224px;max-height:none;border-radius:0;border:0;border-right:1px solid var(--border);background:var(--nav-panel-bg,#fbfbfd);box-shadow:none;padding:12px 10px;gap:2px;z-index:94;overflow-y:auto}
   body.has-sidebar .topbar .menuclose{display:none}
   body.has-sidebar .flashwrap,body.has-sidebar .sitenotice{margin-left:224px;width:calc(100% - 224px)}
   body.has-sidebar main.wrap{margin-left:224px;width:calc(100% - 224px);max-width:calc(100% - 224px)}
