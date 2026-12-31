@@ -169,7 +169,7 @@ def close_db(exc=None):
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    username TEXT UNIQUE NOT NULL,        -- 登录名 = 呼号（CHY 开头）
+    username TEXT UNIQUE NOT NULL,        -- 登录名（CID / 用户名 / 邮箱均可登录）
     email TEXT UNIQUE NOT NULL,
     password_hash TEXT NOT NULL,
     verify_hash TEXT,                      -- 登录验证信息（密保，哈希保存）
@@ -661,9 +661,10 @@ def init_db():
                       ('branch_id', 'INTEGER'), ('avatar', 'TEXT'), ('locked', 'INTEGER DEFAULT 0'),
                       ('signature', 'TEXT'), ('invite_code', 'TEXT'), ('invited_by', 'INTEGER'),
                       ('wishlist', 'TEXT'), ('cover_color', 'TEXT'), ('privacy_flights', 'INTEGER DEFAULT 0'),
-                      ('verify_hash', 'TEXT')):
+                      ('verify_hash', 'TEXT'), ('cid', 'TEXT'), ('qq', 'TEXT')):
         if col not in cols:
             db.execute('ALTER TABLE users ADD COLUMN %s %s' % (col, decl))
+    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_cid ON users(cid) WHERE cid IS NOT NULL AND cid<>''")
     pcols = [r['name'] for r in db.execute('PRAGMA table_info(posts)').fetchall()]
     for col, decl in (('pinned', 'INTEGER DEFAULT 0'), ('views', 'INTEGER DEFAULT 0')):
         if col not in pcols:
@@ -753,7 +754,7 @@ BASE = """<!doctype html>
 <link rel="apple-touch-icon" href="/icon.png">
 <style>{{ css }}</style>
 </head>
-<body>
+<body class="{{ bodyclass }}">
 <div id="chyProgress"></div>
 <header class="topbar">
   <div class="wrap">
@@ -1384,12 +1385,13 @@ CSS += """
 """
 
 
-def render(content, title='首页', mainclass=''):
+def render(content, title='首页', mainclass='', bodyclass=''):
     import re
     db = get_db()
     u = current_user()
     html = BASE.replace('{{ title }}', title).replace('{{ css }}', CSS)
     html = html.replace('{{ mainclass }}', mainclass)
+    html = html.replace('{{ bodyclass }}', bodyclass)
     html = html.replace('{{ content|safe }}', content)
     return render_template_string(html)
 
@@ -1527,7 +1529,8 @@ def admin_log(action, target=''):
 def avatar_html(row, size=60):
     av = row['avatar'] if 'avatar' in row.keys() else None
     if av:
-        return '<img class="avatarimg" style="width:%dpx;height:%dpx" src="/uploads/%s" alt="">' % (size, size, esc_html(av))
+        src = av if av.startswith('http://') or av.startswith('https://') else ('/uploads/' + av)
+        return '<img class="avatarimg" style="width:%dpx;height:%dpx" src="%s" alt="">' % (size, size, esc_html(src))
     name = (row['nickname'] or row['username']) if 'nickname' in row.keys() else (row['username'] or '')
     return '<div class="avatar">%s</div>' % esc_html(name[:1])
 
@@ -1538,6 +1541,31 @@ def new_invite_code(db):
         if not db.execute('SELECT 1 FROM users WHERE invite_code=?', (code,)).fetchone():
             return code
     return 'CHY' + secrets.token_hex(3).upper()
+
+
+def _new_cid(db):
+    used = set(r['cid'] for r in db.execute("SELECT cid FROM users WHERE cid IS NOT NULL AND cid<>''").fetchall())
+    if len(used) >= 10000:
+        return ''
+    for _ in range(200):
+        c = '%04d' % random.randint(0, 9999)
+        if c not in used:
+            return c
+    for i in range(10000):
+        c = '%04d' % i
+        if c not in used:
+            return c
+    return ''
+
+
+def _ensure_user_cids():
+    db = get_db()
+    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_cid ON users(cid) WHERE cid IS NOT NULL AND cid<>''")
+    for r in db.execute("SELECT id FROM users WHERE cid IS NULL OR cid=''").fetchall():
+        c = _new_cid(db)
+        if c:
+            db.execute('UPDATE users SET cid=? WHERE id=?', (c, r['id']))
+    db.commit()
 
 
 def ensure_invite_code(u):
@@ -1792,7 +1820,7 @@ def home():
   tick(); setInterval(tick,30000);
 })();
 </script>
-<div class="card" style="text-align:center;margin-top:14px">本站目前共有 <b>311</b> 项功能 · <a href="/features"><b>功能帮助与使用说明 →</b></a></div>
+<div class="card" style="text-align:center;margin-top:14px">本站目前共有 <b>312</b> 项功能 · <a href="/features"><b>功能帮助与使用说明 →</b></a></div>
 <section class="stats">
 <div class="card stat"><div class="num">{{ n_user }}</div><div class="lbl">成员</div></div>
 <div class="card stat"><div class="num">{{ n_task }}</div><div class="lbl">执飞任务</div></div>
@@ -1860,6 +1888,17 @@ def home():
 # 邮件发信 / 邮箱验证码（Brevo HTTPS API，不依赖 SMTP）
 # ==========================================================================
 _EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+_USERNAME_RE = re.compile(r'^[A-Za-z0-9_\u4e00-\u9fff]{2,16}$')
+
+
+def _username_ok(name):
+    name = (name or '').strip()
+    return bool(_USERNAME_RE.fullmatch(name)) and not re.fullmatch(r'\d{4}', name)
+
+
+def _password_ok(pw):
+    pw = pw or ''
+    return 8 <= len(pw) <= 64 and bool(re.search(r'[A-Za-z]', pw)) and bool(re.search(r'\d', pw))
 
 
 def _mail_settings():
@@ -2094,8 +2133,8 @@ def email_code_send():
         return jsonify(ok=True, message='注册验证码已发送，请查收邮箱')
     if purpose == 'reset':
         if not account:
-            return jsonify(ok=False, message='请输入呼号或注册邮箱'), 400
-        u = get_db().execute('SELECT * FROM users WHERE username=? COLLATE NOCASE OR email=?', (account, account.lower())).fetchone()
+            return jsonify(ok=False, message='请输入 CID、用户名或注册邮箱'), 400
+        u = get_db().execute('SELECT * FROM users WHERE cid=? OR username=? COLLATE NOCASE OR email=?', (account, account, account.lower())).fetchone()
         if not u:
             return jsonify(ok=True, message='如果该账号存在且已绑定邮箱，验证码已发送')
         em = (u['email'] or '').strip().lower()
@@ -2240,100 +2279,195 @@ def admin_mail_test():
     return redirect(url_for('admin_mail_page'))
 
 
+@app.route('/cid/random', methods=['GET', 'POST'])
+def cid_random():
+    n = int(session.get('cid_rand_n') or 0)
+    if n >= 15:
+        return jsonify({'ok': False, 'message': '本次会话随机 CID 次数已用完，请手动填写 4 位数字'}), 429
+    if not _rate_allow('CID:' + _client_ip(), 30, 600):
+        return jsonify({'ok': False, 'message': '操作过于频繁，请稍后再试'}), 429
+    db = get_db()
+    c = _new_cid(db)
+    if not c:
+        return jsonify({'ok': False, 'message': 'CID 已用完，请联系管理员'}), 503
+    session['cid_rand_n'] = n + 1
+    return jsonify({'ok': True, 'cid': c})
+
+
 @app.route('/register', methods=['GET', 'POST'])
 def register():
     db = get_db()
 
-    def new_rchal():
-        a = random.randint(2, 9)
-        b = random.randint(1, 9)
-        session['reg_cap'] = str(a + b)
-        session['reg_chal'] = str(random.randint(10000, 99999))
-        return ('%d + %d' % (a, b), session['reg_chal'])
-
-    def reg_page(cap_q, chal, invite=''):
+    def reg_page(invite=''):
         mr = _mail_ready()
-        parts = ['<div class="auth-card"><h2>注册（加入成员）</h2>',
-                 '<p class="muted">只支持 CHY 开头的呼号，每个呼号仅可注册一次；注册后默认「成员」，职位需考核通过后由管理员授予</p>',
-                 '<form method="post" autocomplete="off">',
-                 '<label>呼号（登录名）<input name="username" required placeholder="CHY123" maxlength="10"></label>',
-                 '<label>邮箱（必填%s）<input type="email" name="email" required placeholder="name@example.com"></label>' % ('，接收验证码' if mr else ''),
-                 '<label>密码<input type="password" name="password" required minlength="6"></label>']
+        style = """<style>
+body.auth-page{background:#f5f6fa!important;color:#1d1d1f!important}
+body.auth-page .topbar{position:static!important;background:#fff!important;border-bottom:1px solid #ececf0!important;box-shadow:none!important;backdrop-filter:none!important}
+body.auth-page .topbar .ctybadge,body.auth-page .topbar .hqlink,body.auth-page .topbar .ham,body.auth-page .topbar .menu{display:none!important}
+body.auth-page .brandtext{display:none!important}
+body.auth-page .brandtext small{color:#8a8a94!important}
+body.auth-page .utcclock{color:#6e6e73!important}
+body.auth-page .footer,body.auth-page .sitenotice,body.auth-page .mobnav{display:none!important}
+body.auth-page main.wrap{max-width:none!important;width:100%!important;padding:0!important;margin:0!important}
+.regsplit{display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,.94fr);min-height:calc(100vh - 56px);background:#fbfbfd}
+.reg-visual{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;padding:38px 46px;color:#fff;background:#0b2b4a url('/reg_bg.jpg') center 45%/cover no-repeat}
+.reg-visual:before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,25,45,.15) 0%,rgba(5,25,45,.18) 40%,rgba(5,25,45,.78) 100%)}
+.reg-visual > *{position:relative;z-index:1}
+.rv-brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;letter-spacing:.5px}
+.rv-brand img{width:34px;height:34px;border-radius:50%;background:#fff;padding:3px;object-fit:contain}
+.rv-content h1{font-size:42px;line-height:1.2;font-weight:800;letter-spacing:-.5px;margin:0 0 12px;color:#fff}
+.rv-content p{font-size:14px;color:#ffffffd9;margin:0;letter-spacing:.5px}
+.rv-src{font-size:11px;color:#ffffffa8}
+.rv-src a{color:#ffffffd9;text-decoration:underline}
+.reg-panel{background:#fbfbfd;display:flex;align-items:center;justify-content:center;padding:32px 22px}
+.reg-box{width:100%;max-width:392px}
+.reg-mark{width:46px;height:46px;border-radius:50%;display:block;margin:0 auto 12px;object-fit:contain}
+.reg-box h2{font-size:28px;line-height:1.2;text-align:center;font-weight:800;color:#111;margin:0 0 8px}
+.reg-sub{text-align:center;color:#6e6e73;font-size:13px;margin:0 0 24px}
+.rg-field{margin-bottom:13px}
+.rg-field label{display:block;font-size:12.5px;font-weight:600;color:#1d1d1f;margin-bottom:5px}
+.rg-field label .req{color:#ff3b30}
+.rg-field label .opt{font-weight:400;color:#8e8e93;font-size:11px}
+.rg-field input[type=text],.rg-field input[type=email],.rg-field input[type=password],.rg-field input[type=number]{width:100%;height:46px;border:1px solid #d2d2d7;border-radius:10px;padding:0 13px;font-size:14px;background:#fff;color:#111;outline:none;font-family:inherit}
+.rg-field input:focus{border-color:#0071e3;box-shadow:0 0 0 3px rgba(0,113,227,.10)}
+.rg-inline{display:flex;align-items:center;gap:8px}
+.rg-inline input{flex:1;min-width:0}
+.rg-btn{height:46px;padding:0 15px;border:1px solid #d2d2d7;border-radius:10px;background:#f5f5f7;color:#1d1d1f;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer;font-family:inherit}
+.rg-btn:hover{background:#ececf0}
+.rg-btn:disabled{opacity:.55;cursor:default}
+.rg-help{font-size:11px;line-height:1.5;color:#8e8e93;margin:5px 0 0}
+.rg-check{display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.5;color:#6e6e73;margin:12px 0 16px}
+.rg-check input{margin-top:2px;accent-color:#0071e3}
+.rg-check a{color:#0071e3}
+.reg-submit{width:100%;height:48px;border:0;border-radius:999px;background:#0071e3;color:#fff;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit;box-shadow:0 6px 18px rgba(0,113,227,.25)}
+.reg-submit:hover{background:#0066cc}
+.reg-links{text-align:center;font-size:12px;color:#6e6e73;margin-top:16px;line-height:1.8}
+.reg-links a{color:#0071e3}
+@media (max-width:900px){.regsplit{grid-template-columns:1fr;min-height:auto}.reg-visual{min-height:230px;padding:24px 22px}.rv-content h1{font-size:30px}.reg-panel{padding:26px 16px}.reg-box{max-width:420px}}
+html[data-theme="dark"] body.auth-page{background:#f5f6fa!important;color:#1d1d1f!important}
+html[data-theme="dark"] body.auth-page .topbar{background:#fff!important}
+html[data-theme="dark"] body.auth-page .brandtext{color:#111!important}
+</style>"""
+        left = ('<div class="reg-visual">'
+                '<div class="rv-brand"><img src="/icon.png" alt=""><span>CHYFLY</span></div>'
+                '<div class="rv-content"><h1>加入 CHYFLY，<br>从第一次连飞开始</h1>'
+                '<p>训练 · 考核 · 连飞 · 和飞友一起飞</p></div>'
+                '<div class="rv-src">图片：<a href="https://unsplash.com" target="_blank" rel="noopener">Unsplash</a></div>'
+                '</div>')
+        parts = []
+        parts.append('<div class="reg-panel"><div class="reg-box">')
+        parts.append('<img class="reg-mark" src="/icon.png" alt="CHYFLY">')
+        parts.append('<h2>创建 CHYFLY 账号</h2><p class="reg-sub">加入 CHYFLY，开启你的连飞之旅</p>')
+        parts.append('<form method="post" autocomplete="off">')
+        parts.append('<input type="hidden" name="invite" value="%s">' % esc_html(invite))
+        parts.append('<div class="rg-field"><label for="regCid">CID <span class="req">*</span></label>'
+                     '<div class="rg-inline"><input type="text" id="regCid" name="cid" required inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="4 位数字" autocomplete="off">'
+                     '<button class="rg-btn" type="button" id="regCidRand">随机</button></div>'
+                     '<p class="rg-help" id="regCidMsg">4 位数字，注册后不可修改；随机 CID 每会话限 15 次。</p></div>')
+        parts.append('<div class="rg-field"><label for="regUsername">用户名 <span class="req">*</span></label>'
+                     '<input type="text" id="regUsername" name="username" required maxlength="16" pattern="[A-Za-z0-9_\\u4e00-\\u9fff]{2,16}" placeholder="2–16 位，中英文/数字/下划线" autocomplete="username">'
+                     '<p class="rg-help">注册后可用 CID、用户名或邮箱登录；用户名需 2–16 位，不能是纯 4 位数字。</p></div>')
+        parts.append('<div class="rg-field"><label for="regEmail">邮箱 <span class="req">*</span></label>'
+                     '<div class="rg-inline"><input type="email" id="regEmail" name="email" required placeholder="用于接收验证码" autocomplete="email">')
         if mr:
-            parts.append('<label>邮箱验证码<input name="email_code" required inputmode="numeric" maxlength="6" placeholder="6 位数字"></label>'
-                         '<p class="muted" id="regCodeMsg" style="font-size:12px">点击下面按钮发送验证码，10 分钟内有效。</p>'
-                         '<button class="btn small" type="button" id="regSendCode" style="margin-bottom:8px">发送验证码</button>')
+            parts.append('<button class="rg-btn" type="button" id="regSendCode">发送验证码</button></div>')
+            parts.append('<p class="rg-help" id="regCodeMsg">点击发送验证码，10 分钟内有效。</p></div>')
+            parts.append('<div class="rg-field"><label for="regCode">邮箱验证码 <span class="req">*</span></label>'
+                         '<input type="text" id="regCode" name="email_code" required inputmode="numeric" maxlength="6" placeholder="输入验证码" autocomplete="one-time-code"></div>')
         else:
-            parts.append('<label>验证信息（必填，请牢记；忘记密码时要用）<input type="password" name="vcode" required minlength="4" maxlength="20" placeholder="4–20 位，不要包含空格"></label>'
-                         '<label>确认验证信息<input type="password" name="vcode2" required minlength="4" maxlength="20"></label>')
-        parts.append('<label>邀请码（可选，填写后双方得积分）<input name="invite" maxlength="20" value="%s"></label>' % esc_html(invite))
-        parts.append('<label>人机验证：%s = ?<input name="cap" required inputmode="numeric" placeholder="请输入答案"></label>' % esc_html(cap_q))
-        parts.append('<input type="hidden" name="jsk" id="regJsk">')
-        parts.append('<button class="btn full" type="submit">注册</button></form>')
-        parts.append('<p class="muted" style="font-size:12px">%s 为防止脚本批量注册，注册需要完成人机验证。</p>' % (
-            '邮箱验证码会发送到注册邮箱；' if mr else '邮件验证码尚未配置，暂时使用验证信息；请填写常用邮箱，配置后将改用邮箱验证码。'))
-        parts.append('<p class="muted center">已有账号？<a href="/login">去登录</a></p></div>')
-        parts.append('<script>document.getElementById("regJsk").value=String(Number("%s")*7+13);</script>' % chal)
-        if mr:
-            parts.append(r'''<script>
+            parts.append('</div><p class="rg-help">邮件验证码尚未配置，暂时使用验证信息。</p></div>')
+        parts.append('<div class="rg-field"><label for="regQQ">QQ 号 <span class="opt">选填，填写后自动绑定 QQ 头像</span></label>'
+                     '<input type="text" id="regQQ" name="qq" inputmode="numeric" maxlength="12" placeholder="用于展示头像，可不填" autocomplete="off"></div>')
+        parts.append('<div class="rg-field"><label for="regPw">密码 <span class="req">*</span></label>'
+                     '<input type="password" id="regPw" name="password" required minlength="8" maxlength="64" placeholder="8–64 位，含字母和数字" autocomplete="new-password"></div>')
+        parts.append('<div class="rg-field"><label for="regPw2">确认密码 <span class="req">*</span></label>'
+                     '<input type="password" id="regPw2" name="password2" required minlength="8" maxlength="64" placeholder="再次输入密码" autocomplete="new-password"></div>')
+        if not mr:
+            parts.append('<div class="rg-field"><label for="regVcode">验证信息 <span class="req">*</span></label>'
+                         '<input type="password" id="regVcode" name="vcode" required minlength="4" maxlength="20" placeholder="4–20 位，不要包含空格"></div>')
+            parts.append('<div class="rg-field"><label for="regVcode2">确认验证信息 <span class="req">*</span></label>'
+                         '<input type="password" id="regVcode2" name="vcode2" required minlength="4" maxlength="20" placeholder="再次输入验证信息"></div>')
+        parts.append('<label class="rg-check"><input type="checkbox" name="agree" value="1" required> '
+                     '<span>我已阅读并同意 <a href="/terms">《用户政策》</a> 与 <a href="/privacy">《隐私政策》</a></span></label>')
+        parts.append('<button class="reg-submit" type="submit">注册</button></form>')
+        parts.append('<p class="reg-links">已有账号？<a href="/login">直接登录</a> · <a href="/">返回首页</a></p>')
+        parts.append('</div></div>')
+        js = """<script>
+(function(){
+  var cid=document.getElementById('regCid'), rb=document.getElementById('regCidRand'), cm=document.getElementById('regCidMsg');
+  if(rb) rb.addEventListener('click', function(){
+    rb.disabled=true;
+    fetch('/cid/random').then(function(r){return r.json();}).then(function(j){
+      if(j.ok){ cid.value=j.cid; cm.textContent='已生成 CID '+j.cid+'，注册后不可修改。'; }
+      else { cm.textContent=j.message||'生成失败'; }
+      rb.disabled=false;
+    }).catch(function(){ cm.textContent='生成失败，请手动填写'; rb.disabled=false; });
+  });
+})();
 (function(){
   var b=document.getElementById('regSendCode');
   if(!b) return;
+  var em=document.getElementById('regEmail'), st=document.getElementById('regCodeMsg');
   b.addEventListener('click', function(){
-    var em=(document.querySelector('input[name="email"]').value||'').trim();
-    var st=document.getElementById('regCodeMsg');
-    if(!em){ st.textContent='请先填写邮箱'; return; }
+    var v=(em.value||'').trim();
+    if(!v){ st.textContent='请先填写邮箱'; return; }
     b.disabled=true; st.textContent='正在发送…';
-    fetch('/email/code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({purpose:'register',email:em})})
+    fetch('/email/code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({purpose:'register',email:v})})
       .then(function(r){return r.json();})
       .then(function(j){ st.textContent=j.message||''; if(j.ok){ setTimeout(function(){b.disabled=false;b.textContent='重新发送';},60000); } else { b.disabled=false; } })
       .catch(function(e){ st.textContent='发送失败：'+e.message; b.disabled=false; });
   });
 })();
-</script>''')
-        return ''.join(parts)
+</script>"""
+        return '<div class="regsplit">' + left + ''.join(parts) + '</div>' + style + js
+
+    def reg_render(invite=''):
+        return render(reg_page(invite), '注册', 'auth-main', 'auth-page')
 
     if request.method == 'POST':
-        invite = request.form.get('invite', '').strip()
+        invite = (request.form.get('invite') or '').strip().upper()
         if 'Mozilla/' not in request.headers.get('User-Agent', ''):
             flash('检测到自动化请求，请使用浏览器访问', 'warn')
-            return render(reg_page(*new_rchal(), invite=invite), '注册', 'narrow'), 403
+            return reg_render(invite), 403
         host = request.host
         origin = request.headers.get('Origin', '')
         referer = request.headers.get('Referer', '')
         sfs = request.headers.get('Sec-Fetch-Site', '')
         if not ((origin and host in origin) or (referer and host in referer) or sfs == 'same-origin'):
             flash('请通过本站注册页面提交注册信息', 'warn')
-            return render(reg_page(*new_rchal(), invite=invite), '注册', 'narrow'), 403
-        cap = session.pop('reg_cap', None)
-        chal = session.pop('reg_chal', None)
-        try:
-            jsok = (chal is not None and request.form.get('jsk', '').strip() == str(int(chal) * 7 + 13))
-        except Exception:
-            jsok = False
-        if not cap or request.form.get('cap', '').strip() != cap or not jsok:
-            flash('人机验证未通过，请重新输入验证码', 'warn')
-            return render(reg_page(*new_rchal(), invite=invite), '注册', 'narrow')
-        username = request.form.get('username', '').strip().upper()
-        email = request.form.get('email', '').strip().lower()
+            return reg_render(invite), 403
+        username = (request.form.get('username') or '').strip()
+        email = (request.form.get('email') or '').strip().lower()
         pw = request.form.get('password', '')
+        pw2 = request.form.get('password2', '')
+        cid = (request.form.get('cid') or '').strip()
+        qq = (request.form.get('qq') or '').strip()
+        agree = request.form.get('agree')
         vcode = (request.form.get('vcode') or '').strip().lower()
         vcode2 = (request.form.get('vcode2') or '').strip().lower()
         email_code = (request.form.get('email_code') or '').strip()
         mr = _mail_ready()
-        position = '成员'  # 职位不可自选，注册后由管理员在成员页指定
+        position = '成员'
         if not username or not pw:
-            flash('呼号和密码不能为空', 'warn')
-        elif not username.startswith('CHY'):
-            flash('呼号必须以 CHY 开头（如 CHY123），否则注册失败', 'warn')
-        elif len(username) < 5:
-            flash('呼号格式：CHY + 至少 2 位（如 CHY123）', 'warn')
-        elif len(pw) < 6:
-            flash('密码至少 6 位', 'warn')
+            flash('用户名和密码不能为空', 'warn')
+        elif not _username_ok(username):
+            flash('用户名需为 2–16 位，只能包含中英文、数字、下划线，且不能是纯 4 位数字', 'warn')
+        elif not _password_ok(pw):
+            flash('密码需为 8–64 位，且同时包含字母和数字', 'warn')
+        elif pw != pw2:
+            flash('两次输入的密码不一致', 'warn')
+        elif not re.fullmatch(r'[0-9]{4}', cid):
+            flash('CID 必须是 4 位数字', 'warn')
+        elif db.execute('SELECT 1 FROM users WHERE cid=?', (cid,)).fetchone():
+            flash('该 CID 已被使用，请换一个', 'warn')
         elif not email or not _EMAIL_RE.match(email):
             flash('请填写正确的邮箱地址', 'warn')
-        elif db.execute('SELECT 1 FROM users WHERE username=?', (username,)).fetchone():
-            flash('该呼号已注册（每个呼号只能注册一次）', 'warn')
+        elif qq and not re.fullmatch(r'[0-9]{5,12}', qq):
+            flash('QQ 号需为 5–12 位数字，或留空', 'warn')
+        elif not agree:
+            flash('请先阅读并同意《用户政策》和《隐私政策》', 'warn')
+        elif db.execute('SELECT 1 FROM users WHERE username=? COLLATE NOCASE', (username,)).fetchone():
+            flash('该用户名已被注册', 'warn')
         elif db.execute('SELECT 1 FROM users WHERE email=?', (email,)).fetchone():
             flash('邮箱已被注册', 'warn')
         elif mr and not email_code:
@@ -2345,11 +2479,11 @@ def register():
         elif mr and not _email_code_check(email, 'register', email_code):
             flash('邮箱验证码不正确或已过期', 'warn')
         else:
+            avatar = ('https://q1.qlogo.cn/g?b=qq&nk=%s&s=640' % qq) if qq else None
             cur = db.execute(
-                'INSERT INTO users(username,email,password_hash,verify_hash,role,position,company_id,callsign,created_at,is_admin)'
-                ' VALUES(?,?,?,?,?,?,1,?,?,0)',
-                (username, email, hash_password(pw),
-                 (None if mr else hash_password(vcode)), '成员', position, username, now_str()))
+                'INSERT INTO users(username,email,password_hash,verify_hash,role,position,company_id,callsign,created_at,is_admin,cid,qq,avatar)'
+                ' VALUES(?,?,?,?,?,?,1,?,?,0,?,?,?)',
+                (username, email, hash_password(pw), (None if mr else hash_password(vcode)), '成员', position, username, now_str(), cid, qq, avatar))
             new_id = cur.lastrowid
             code = new_invite_code(db)
             db.execute('UPDATE users SET invite_code=? WHERE id=?', (code, new_id))
@@ -2362,10 +2496,10 @@ def register():
                     add_points(new_id, 10, '接受邀请注册')
                     notify(inviter['id'], '%s 通过你的邀请码注册了，你获得 20 积分' % username, '/invite')
             db.commit()
-            flash('注册成功，已加入成员名单。邮箱验证已完成，忘记密码时可使用邮箱验证码' if mr else '注册成功，已加入成员名单。请记住你的验证信息，忘记密码时要用', 'ok')
+            flash('注册成功，你的 CID 是 %s；请用 CID、用户名或邮箱登录。忘记密码可使用邮箱验证码。' % cid, 'ok')
             return redirect(url_for('login'))
-        return render(reg_page(*new_rchal(), invite=invite), '注册', 'narrow')
-    return render(reg_page(*new_rchal(), invite=request.args.get('invite', '')), '注册', 'narrow')
+        return reg_render(invite)
+    return reg_render(request.args.get('invite', ''))
 
 
 @app.route('/login', methods=['GET', 'POST'])
@@ -2386,7 +2520,7 @@ def login():
         return (('<div class="auth-card"><h2>登录</h2>'
                 '<p class="muted">欢迎回到 CHYFLY</p>'
                 '<form method="post" autocomplete="off">'
-                '<label>呼号 / 邮箱<input name="username" required placeholder="CHY123"></label>'
+                '<label>CID / 用户名 / 邮箱<input name="username" required placeholder="CID、用户名或邮箱"></label>'
                 '<label>密码<input type="password" name="password" required></label>'
                 '<label>人机验证：%s = ?<input name="cap" required inputmode="numeric" placeholder="请输入答案"></label>'
                 '<input type="hidden" name="jsk" id="loginJsk">'
@@ -2433,8 +2567,8 @@ def login():
         name = request.form.get('username', '').strip()
         pw = request.form.get('password', '')
         db = get_db()
-        u = db.execute('SELECT * FROM users WHERE username=? COLLATE NOCASE OR email=?',
-                       (name, name.lower())).fetchone()
+        u = db.execute('SELECT * FROM users WHERE cid=? OR username=? COLLATE NOCASE OR email=?',
+                       (name, name, name.lower())).fetchone()
         if u and u['locked']:
             flash('该账号已被封禁，请联系管理员', 'warn')
         elif u and verify_password(pw, u['password_hash']):
@@ -3544,7 +3678,7 @@ def help_page():
     lst = ''.join(items) or '<p class="empty">暂无反馈</p>'
     html = ('<h2 class="pagetitle">帮助中心</h2>' + form +
             '<div class="card"><h3>使用说明</h3><ul class="steps">'
-            '<li>注册需使用 CHY 开头的呼号，每个呼号只能注册一次</li>'
+            '<li>注册需设置 2–16 位用户名、4 位 CID、邮箱和密码，并完成邮箱验证码；用户名和邮箱各只能注册一次</li>'
             '<li>成员页面可查看全体成员与职位，管理员/董事长可管理</li>'
             '<li>公告与游戏更新通知支持评论和点赞</li>'
             '<li>涂装展览可上传自己的涂装照片并互动</li>'
@@ -3560,12 +3694,12 @@ def help_page():
 def about_page():
     html = '''<h2 class="pagetitle">关于 CHYFLY</h2>
 <div class="card"><h3>集团简介</h3><p>CHYFLY 是 <b>CTY 垂天云集团</b> 旗下公司，面向 RFS（Real Flight Simulator）的虚拟航司与连飞组织，主基地武汉天河机场（ZHHH），副基地成都双流机场（ZUUU），另有厦门高崎（ZSAM）、成都天府（ZUTF）基地。</p>
-<p class="muted">本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</p><p class="muted">本站目前共有 <b>311</b> 项功能 · <a href="/features">查看功能帮助</a></p></div>
+<p class="muted">本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益。</p><p class="muted">本站目前共有 <b>312</b> 项功能 · <a href="/features">查看功能帮助</a></p></div>
 <div class="two-col"><div class="card"><h3>联系我们</h3><ul class="kv">
 <li><span>QQ群</span><b>468838846</b></li><li><span>QQ群</span><b>721101069</b></li>
 <li><span>技术对接</span><b>CHY9921</b></li></ul></div>
 <div class="card"><h3>加入步骤</h3><ol class="steps">
-<li>用 CHY 开头的呼号注册，设置密码即可</li><li>查看公告和游戏更新通知</li>
+<li>设置用户名、4 位 CID 和密码，完成邮箱验证后即可注册</li><li>查看公告和游戏更新通知</li>
 <li>在「执飞航线任务」确认航线</li><li>在「飞行记录」提交飞行</li></ol></div></div>'''
     return render(html, '关于')
 
@@ -4120,12 +4254,12 @@ def forgot_password():
         if mr:
             parts.append('<p class="muted">用注册邮箱收取验证码，输入验证码和新密码即可重置。验证码 10 分钟内有效。</p>')
             parts.append('<form method="post" autocomplete="off">')
-            parts.append('<label>呼号 / 注册邮箱<input name="username" required placeholder="CHY123 或 name@example.com"></label>')
+            parts.append('<label>CID / 用户名 / 注册邮箱<input name="username" required placeholder="CID、用户名或邮箱"></label>')
             parts.append('<label>邮箱验证码<input name="email_code" required inputmode="numeric" maxlength="6" placeholder="6 位数字"></label>')
             parts.append('<p class="muted" id="forgotCodeMsg" style="font-size:12px">点击下面按钮发送验证码。</p>')
             parts.append('<button class="btn small" type="button" id="forgotSendCode" style="margin-bottom:8px">发送验证码</button>')
-            parts.append('<label>新密码<input type="password" name="new_password" required minlength="6"></label>')
-            parts.append('<label>确认新密码<input type="password" name="new_password2" required minlength="6"></label>')
+            parts.append('<label>新密码<input type="password" name="new_password" required minlength="8" maxlength="64" placeholder="8–64 位，含字母和数字"></label>')
+            parts.append('<label>确认新密码<input type="password" name="new_password2" required minlength="8" maxlength="64"></label>')
             parts.append('<label>人机验证：%s = ?<input name="cap" required inputmode="numeric" placeholder="请输入答案"></label>' % esc_html(cap_q))
             parts.append('<input type="hidden" name="jsk" id="forgotJsk">')
             parts.append('<button class="btn full" type="submit">重置密码</button></form>')
@@ -4137,7 +4271,7 @@ def forgot_password():
   b.addEventListener('click', function(){
     var ac=(document.querySelector('input[name="username"]').value||'').trim();
     var st=document.getElementById('forgotCodeMsg');
-    if(!ac){ st.textContent='请先填写呼号或注册邮箱'; return; }
+    if(!ac){ st.textContent='请先填写 CID、用户名或注册邮箱'; return; }
     b.disabled=true; st.textContent='正在发送…';
     fetch('/email/code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({purpose:'reset',account:ac})})
       .then(function(r){return r.json();})
@@ -4149,10 +4283,10 @@ def forgot_password():
         else:
             parts.append('<p class="muted">邮件验证码尚未配置，暂时仍用注册验证信息重置。忘记验证信息请联系管理员。</p>')
             parts.append('<form method="post" autocomplete="off">')
-            parts.append('<label>呼号 / 注册邮箱<input name="username" required placeholder="CHY123"></label>')
+            parts.append('<label>CID / 用户名 / 注册邮箱<input name="username" required placeholder="CID、用户名或邮箱"></label>')
             parts.append('<label>验证信息<input type="password" name="vcode" required placeholder="注册时设置的验证信息"></label>')
-            parts.append('<label>新密码<input type="password" name="new_password" required minlength="6"></label>')
-            parts.append('<label>确认新密码<input type="password" name="new_password2" required minlength="6"></label>')
+            parts.append('<label>新密码<input type="password" name="new_password" required minlength="8" maxlength="64" placeholder="8–64 位，含字母和数字"></label>')
+            parts.append('<label>确认新密码<input type="password" name="new_password2" required minlength="8" maxlength="64"></label>')
             parts.append('<label>人机验证：%s = ?<input name="cap" required inputmode="numeric" placeholder="请输入答案"></label>' % esc_html(cap_q))
             parts.append('<input type="hidden" name="jsk" id="forgotJsk">')
             parts.append('<button class="btn full" type="submit">重置密码</button></form>')
@@ -4176,14 +4310,14 @@ def forgot_password():
         email_code = (request.form.get('email_code') or '').strip()
         newpw = request.form.get('new_password', '')
         newpw2 = request.form.get('new_password2', '')
-        u = get_db().execute('SELECT * FROM users WHERE username=? COLLATE NOCASE OR email=?',
-                             (account, account.lower())).fetchone()
+        u = get_db().execute('SELECT * FROM users WHERE cid=? OR username=? COLLATE NOCASE OR email=?',
+                             (account, account, account.lower())).fetchone()
         if not u:
-            flash('找不到这个呼号或邮箱', 'warn')
+            flash('找不到这个 CID、用户名或邮箱', 'warn')
         elif u['locked']:
             flash('该账号已被封禁，请联系管理员', 'warn')
-        elif len(newpw) < 6:
-            flash('新密码至少 6 位', 'warn')
+        elif not _password_ok(newpw):
+            flash('新密码需为 8–64 位，且同时包含字母和数字', 'warn')
         elif newpw != newpw2:
             flash('两次输入的新密码不一致', 'warn')
         elif mr and not _EMAIL_RE.match((u['email'] or '').strip().lower()):
@@ -4284,7 +4418,7 @@ def profile_page():
                            (u['id'], u['id'], u['id'], u['id'])).fetchone()[0]
     my_comments = db.execute('SELECT (SELECT COUNT(*) FROM post_comments WHERE user_id=?) + (SELECT COUNT(*) FROM livery_comments WHERE user_id=?)',
                              (u['id'], u['id'])).fetchone()[0]
-    share_txt = 'CHY 呼号 %s ｜ 等级 %s ｜ 积分 %d ｜ 飞行 %d 分钟' % (u['callsign'] or u['username'], level_info(int(u['points'] or 0))[0], int(u['points'] or 0), sum(r['duration_min'] for r in rows))
+    share_txt = 'CHYFLY 呼号 %s ｜ 等级 %s ｜ 积分 %d ｜ 飞行 %d 分钟' % (u['callsign'] or u['username'], level_info(int(u['points'] or 0))[0], int(u['points'] or 0), sum(r['duration_min'] for r in rows))
     bio_line += ('<p class="muted" style="font-size:12.5px">已加入 %d 天 ｜ 获赞 %d ｜ 评论 %d</p>'
                  '<p style="margin-top:6px"><button class="btn small ghost no-print" type="button" onclick="chyCopyText(this.getAttribute(\'data-copy\'))" data-copy="%s">复制飞行数据</button> '
                  '<a class="btn small ghost no-print" href="/visitors">访客</a> <a class="btn small ghost no-print" href="/yearly">年度报告</a></p>'
@@ -4309,7 +4443,7 @@ def profile_page():
         goal_html = '<div class="card"><h3>本月飞行目标</h3><p class="muted">还没有设置月度目标。</p><a class="btn small ghost" href="/profile/edit">去设置</a></div>'
     html = ('<h2 class="pagetitle">个人中心</h2>'
             '<div class="card profile"%s>%s<div><h3>%s%s <span class="role">%s</span></h3>'
-            '<p class="muted">呼号 %s · %s · %s</p>%s%s<p>累计飞行 <b>%d</b> 分钟，共 <b>%d</b> 条记录</p></div></div>'
+            '<p class="muted">CID %s ｜ 呼号 %s · %s · %s</p>%s%s<p>累计飞行 <b>%d</b> 分钟，共 <b>%d</b> 条记录</p></div></div>'
             '<div class="card"><h3>等级与积分</h3><p>当前等级：<b>%s</b> ｜ 积分：<b>%d</b></p>'
             '<div class="prog"><i style="width:%d%%"></i></div><p class="muted" style="font-size:12.5px">%s</p>'
             '<div class="chips" style="margin-top:10px"><a class="chip" href="/profile/edit">编辑资料</a>'
@@ -4324,11 +4458,11 @@ def profile_page():
             '<div class="card"><h3>修改密码</h3>'
             '<form class="form" method="post" action="/change_password">'
             '<label>当前密码<input type="password" name="old_password" required></label>'
-            '<label>新密码<input type="password" name="new_password" required minlength="6"></label>'
-            '<label>确认新密码<input type="password" name="new_password2" required minlength="6"></label>'
+            '<label>新密码<input type="password" name="new_password" required minlength="8" maxlength="64" placeholder="8–64 位，含字母和数字"></label>'
+            '<label>确认新密码<input type="password" name="new_password2" required minlength="8" maxlength="64"></label>'
             '<button class="btn" type="submit">修改密码</button></form></div>'
             % (cover_style, avhtml, esc_html(nick), title_html, esc_html(u['position']),
-               esc_html(u['callsign'] or '—'), esc_html(u['company_name'] or '—'), esc_html(u['email']),
+               esc_html(u['cid'] or '—'), esc_html(u['callsign'] or '—'), esc_html(u['company_name'] or '—'), esc_html(u['email']),
                bio_line, extra_line, total, len(rows),
                lvl, pts, pct, nxt_txt, chart_html, goal_html, ac_html, fp_html, login_html, earned_n, len(badges), badge_html))
     return render(html, '我的')
@@ -4343,8 +4477,8 @@ def change_password():
     new2 = request.form.get('new_password2', '')
     if not verify_password(old, u['password_hash']):
         flash('当前密码不正确', 'warn')
-    elif len(new) < 6:
-        flash('新密码至少 6 位', 'warn')
+    elif not _password_ok(new):
+        flash('新密码需为 8–64 位，且同时包含字母和数字', 'warn')
     elif new != new2:
         flash('两次输入的新密码不一致', 'warn')
     elif new == old:
@@ -5590,8 +5724,8 @@ def admin_page():
             '<label>内容<input name="content" required maxlength="200"></label></div>'
             '<button class="btn" type="submit">发送定向通知</button></form></div>'
             + '<div class="card"><h3>添加成员（管理员）</h3><form method="post" action="/admin/add_member" class="row2">'
-            '<label>呼号<input name="username" required placeholder="CHYxxx" maxlength="10"></label>'
-            '<label>初始密码<input name="password" required minlength="6" value="CHY123456"></label>'
+            '<label>用户名<input name="username" required placeholder="2–16 位" maxlength="16"></label>'
+            '<label>初始密码<input name="password" required minlength="8" value="CHY123456"></label>'
             '<label>职位<select name="position"><option>成员</option><option>学员</option><option>副驾驶</option><option>机长</option><option>管制</option><option>导航员</option></select></label>'
             '<button class="btn small" type="submit">添加成员</button></form></div>')
     return render(html, '管理后台')
@@ -6862,6 +6996,7 @@ drawSeat();
 @app.route('/changelog')
 def changelog_page():
     versions = [
+        ('v4.6', '2026-12-31', '注册页升级为左右分栏布局：新增 4 位 CID（注册后不可修改，支持随机生成，每会话限 15 次）、用户名改为 2–16 位中英文/数字/下划线（不再强制 CHY 开头，但保留老账号兼容）、QQ 号选填并自动绑定 QQ 头像、确认密码、用户政策/隐私协议勾选；密码规则改为 8–64 位且含字母和数字。登录支持 CID/用户名/邮箱，老账号自动分配 CID。注册仍保留邮箱验证码，邀请改为通过邀请链接传入。功能数更新为 312 项。'),
         ('v4.5', '2026-12-31', 'CHYFLY 邮件系统升级：验证码邮件改为卡片式品牌版式，发件与链接使用 CHYFLY 自己的地址；新增「初次放行」成就（签发第一份签派单，奖励 1000 积分）和成就解锁邮件；晋升申请通过/未通过也会发邮件。新增职员申请与面试流程：成员提交申请，管理员安排两个面试时间并发送邀请邮件，成员通过邮件链接选择时间，面试后管理员给出通过/未通过结论并发送结果邮件。功能数更新为 311 项。'),
         ('v4.4', '2026-12-30', '邮件设置新增 EmailJS 通道：没有手机号无法注册 Brevo 时，可用邮箱注册 EmailJS 并连接 Gmail，无需 SMTP 或手机号；后台可选择 Brevo / EmailJS 并填写对应字段，继续支持测试发信。邮箱验证码用途和过渡兜底规则不变。'),
         ('v4.3', '2026-12-30', '新增邮箱验证码（Brevo HTTPS API）：注册、忘记密码、修改邮箱均可用 6 位邮箱验证码；管理后台新增「邮件设置」/admin/mail，可配置 Brevo API Key、已验证发件邮箱并测试发信。PythonAnywhere 免费账户禁止 SMTP，因此不使用 Gmail SMTP。邮件服务配置前保留原验证信息兜底，配置后自动切换；注册邮箱改为必填。登录仍然不需要验证码。功能数更新为 309 项。'),
@@ -6894,7 +7029,7 @@ def changelog_page():
 @app.route('/faq')
 def faq_page():
     qa = [
-        ('怎么注册？', '点击右上角菜单「注册」，呼号必须以 CHY 开头（如 CHY123），每个呼号只能注册一次。注册后职位默认为「成员」，管理员会根据表现调整。'),
+        ('怎么注册？', '点击「注册」，设置 2–16 位用户名（中英文/数字/下划线）、4 位 CID、常用邮箱和 8–64 位含字母数字的密码，并完成邮箱验证码。用户名和邮箱各只能注册一次；注册后默认「成员」。'),
         ('为什么我注册时不能选职位？', '为了公平，注册时不能自行选择职位。进入网站后可以在「晋升申请」里提交申请，管理员审核通过后会调整你的职位。'),
         ('积分怎么获得？', '每日签到、提交飞行记录、确认航线任务、发布涂装、发讨论/回复、报名连飞活动都能获得积分，具体规则见「积分明细」页。'),
         ('飞行记录怎么导出？', '在「个人中心」点击「导出飞行日志 CSV」，或在 /flights/export 直接下载。'),
@@ -7210,6 +7345,23 @@ def numberread_page():
     return render(html, '数字读法')
 
 
+@app.route('/terms')
+def terms_page():
+    html = ('<h2 class="pagetitle">用户政策</h2>'
+            '<div class="card"><h3>账号与使用</h3>'
+            '<p>注册时请如实填写信息，并妥善保管 CID、用户名和密码。CID 注册后不可修改；用户名、邮箱和 CID 各只能使用一次。</p>'
+            '<p>本站为模拟飞行爱好者组织，成员在 RFS 等模拟环境中活动；所有内容不构成真实运行依据。</p></div>'
+            '<div class="card"><h3>行为规范</h3>'
+            '<p>请遵守群规和社区礼仪，不发布违法、攻击性、广告或侵权内容；不冒用他人身份，不干扰其他成员正常使用。</p>'
+            '<p>滥用接口、批量注册、脚本攻击或破坏网站安全的行为，管理员有权限制或封禁账号。</p></div>'
+            '<div class="card"><h3>内容与积分</h3>'
+            '<p>成员发布的帖子、涂装、照片等由发布者负责；管理员可对违规内容进行隐藏或删除。</p>'
+            '<p>积分、等级和徽章仅用于站内互动，不具有现实货币价值，也不能兑换现金。</p></div>'
+            '<div class="card"><h3>更多</h3>'
+            '<p>隐私与数据说明见 <a href="/privacy">免责声明与隐私说明</a>；如有疑问，可通过帮助中心或私信管理员联系。</p></div>')
+    return render(html, '用户政策')
+
+
 @app.route('/privacy')
 def privacy_page():
     html = ('<h2 class="pagetitle">免责声明与隐私说明</h2>'
@@ -7217,12 +7369,12 @@ def privacy_page():
             '<p>本航司与现实真实航司无关，不收费、不售票、不卖任何东西，不侵犯企业权益，仅用于模拟飞行交流。</p>'
             '<p>网站中的航图、天气、资料、教学等内容来源于公开网络或模拟飞行爱好者整理，仅供学习交流；如有权益问题请联系管理员处理。</p></div>'
             '<div class="card"><h3>我们保存哪些信息</h3>'
-            '<p>注册时保存：呼号（登录名）、密码哈希、可选的邮箱；使用过程中会产生：飞行记录、任务确认、签到、积分、发帖/评论、涂装图片、私信和通知。</p></div>'
+            '<p>注册时保存：CID、用户名、密码哈希、邮箱；QQ 号选填，填写后头像使用 QQ 头像。使用过程中会产生：飞行记录、任务确认、签到、积分、发帖/评论、涂装图片、私信和通知。</p></div>'
             '<div class="card"><h3>信息如何使用</h3>'
             '<p>这些信息只用于网站功能（登录、展示成员、记录飞行、积分排行、互动等），不会出售或共享给第三方广告商。</p>'
             '<p>密码以加盐哈希形式保存，管理员也无法查看明文。</p></div>'
             '<div class="card"><h3>第三方接口</h3>'
-            '<p>天气/ATIS、部分图片等由浏览器直接访问第三方公开接口获取，仅作模拟参考；访问这些接口时第三方可能会收到你的 IP 和请求信息。</p></div>'
+            '<p>天气/ATIS、部分图片、QQ 头像等由浏览器直接访问第三方公开接口获取，仅作模拟参考；访问这些接口时第三方可能会收到你的 IP 和请求信息。若不希望使用 QQ 头像，可不填写 QQ 号，并可在编辑资料中上传自己的头像。</p></div>'
             '<div class="card"><h3>内容与数据删除</h3>'
             '<p>你可以在个人中心删除自己的飞行记录、涂装、帖子等；如需删除账号或更正资料，请通过帮助中心或私信管理员联系。</p></div>')
     return render(html, '隐私说明')
@@ -7276,7 +7428,7 @@ def stats_page():
         return ''.join('<tr><td>%s</td><td>%d</td><td>%d</td></tr>' % (esc_html(r[0] or '—'), r[1], r[2]) for r in rows)
     rt = tbl([(r['route'], r['c'], r['s']) for r in routes_rows], '航线', '次数', '分钟')
     at = tbl([(r['ac'], r['c'], r['s']) for r in ac_rows], '机型', '次数', '分钟')
-    html = ('<h2 class="pagetitle">数据统计</h2><p class="pagesub">全站数据概览 · 本站现有 311 项功能</p>'
+    html = ('<h2 class="pagetitle">数据统计</h2><p class="pagesub">全站数据概览 · 本站现有 312 项功能</p>'
             '<section class="stats">' + st + '</section>'
             '<div class="card"><h3>近 6 个月全站飞行分钟</h3>' + chart + '</div>'
             '<div class="two-col"><div class="card"><h3>最热门航线</h3><table class="tbl"><thead><tr><th>航线</th><th>次数</th><th>分钟</th></tr></thead><tbody>' + rt + '</tbody></table></div>'
@@ -7974,7 +8126,7 @@ def tips_page():
 @app.route('/guide')
 def guide_page():
     steps = [
-        ('1. 注册与登录', '用一个喜欢的 CHY 呼号注册，填写常用邮箱并完成邮箱验证码。登录后可以在「编辑资料」里填写昵称、简介、选择所属分公司、上传头像。'),
+        ('1. 注册与登录', '注册时设置 2–16 位用户名、4 位 CID，填写常用邮箱和 QQ 号（选填，可自动绑定 QQ 头像），完成邮箱验证码。登录可使用 CID、用户名或邮箱。登录后可以在「编辑资料」里填写昵称、简介、选择所属分公司、上传头像。'),
         ('2. 每日签到与任务', '每天在「每日签到」可领 9999999 积分；完成「每日任务」（签到 + 提交飞行记录 + 发帖/回复）再领 10 积分。'),
         ('3. 学习与考试', '在「陆空通话短语」「航空词典」「常见问题」「飞行知识问答」里学习；准备好后参加「晋升考试」，至少答对 8/11 题。'),
         ('4. 提交飞行记录', '在「飞行记录」里提交你的 RFS 航线、机型、飞行分钟数，获得积分并计入排名和个人飞行证书。'),
@@ -10727,7 +10879,7 @@ def invite_page():
             '<div class="card"><h3>我的邀请码</h3><div class="rawbox" style="font-size:24px;font-weight:800;text-align:center">%s</div>'
             '<p class="muted" style="margin-top:10px">邀请链接：</p>'
             '<input class="searchinput" readonly value="%s" onclick="this.select()">'
-            '<p class="muted" style="font-size:12px;margin-top:6px">好友注册时填写邀请码：你 +20 分，好友 +10 分。</p></div>'
+            '<p class="muted" style="font-size:12px;margin-top:6px">好友通过你的邀请链接注册：你 +20 分，好友 +10 分。</p></div>'
             '<div class="card"><h3>已邀请（%d）</h3><table class="tbl"><thead><tr><th>成员</th><th>时间</th></tr></thead><tbody>%s</tbody></table></div>'
             % (code, esc_html(link), len(invited), rows))
     return render(html, '邀请好友')
@@ -11311,20 +11463,24 @@ def admin_notify():
 @admin_required
 def admin_add_member():
     db = get_db()
-    username = request.form.get('username', '').strip().upper()
+    username = request.form.get('username', '').strip()
     pw = request.form.get('password', '')
     pos = request.form.get('position', '成员').strip() or '成员'
-    if not username.startswith('CHY') or len(username) < 5:
-        flash('呼号必须以 CHY 开头（CHY + 至少 2 位）', 'warn')
-    elif len(pw) < 6:
-        flash('密码至少 6 位', 'warn')
-    elif db.execute('SELECT 1 FROM users WHERE username=?', (username,)).fetchone():
-        flash('该呼号已存在', 'warn')
+    cid = _new_cid(db)
+    if not _username_ok(username):
+        flash('用户名需为 2–16 位，只能包含中英文、数字、下划线，且不能是纯 4 位数字', 'warn')
+    elif not _password_ok(pw):
+        flash('密码需为 8–64 位，且同时包含字母和数字', 'warn')
+    elif db.execute('SELECT 1 FROM users WHERE username=? COLLATE NOCASE', (username,)).fetchone():
+        flash('该用户名已存在', 'warn')
+    elif not cid:
+        flash('CID 已用完，无法添加', 'warn')
     else:
+        email = 'u%s@chy.local' % cid
         cur = db.execute(
-            'INSERT INTO users(username,email,password_hash,role,position,company_id,callsign,created_at,is_admin)'
-            ' VALUES(?,?,?,?,?,1,?,?,0)',
-            (username, username.lower() + '@chy.local', hash_password(pw), '成员', pos, username, now_str()))
+            'INSERT INTO users(username,email,password_hash,role,position,company_id,callsign,created_at,is_admin,cid)'
+            ' VALUES(?,?,?,?,?,1,?,?,0,?)',
+            (username, email, hash_password(pw), '成员', pos, username, now_str(), cid))
         db.execute('UPDATE users SET invite_code=? WHERE id=?', (new_invite_code(db), cur.lastrowid))
         db.commit()
         admin_log('添加成员', username)
@@ -11396,7 +11552,8 @@ def post_edit(pid):
 
 FEATURE_HELP = [
     ('一、账号与个人', [
-        ('注册 / 登录', '在「注册」页填写 CHY 开头的呼号（如 CHY123）、必填邮箱、密码和邀请码；邮件服务启用后，注册需填写邮箱验证码（6 位、10 分钟有效）；未启用时暂用 4–20 位验证信息兜底。注册后默认「成员」。登录用呼号或邮箱 + 密码。'),
+        ('注册 / 登录', '在「注册」页设置 4 位 CID、2–16 位用户名（中英文/数字/下划线，不能是纯 4 位数字）、必填邮箱和 8–64 位含字母数字的密码，填写邮箱验证码；QQ 号选填，填写后自动绑定 QQ 头像。用户名、CID 和邮箱各只能使用一次；邮件服务未启用时暂用 4–20 位验证信息兜底。注册后默认「成员」。登录可用 CID、用户名或邮箱 + 密码。'),
+        ('CID 与 QQ 头像', 'CID 为 4 位数字，注册后不可修改；支持随机生成（每会话限 15 次）。QQ 号选填，填写后头像自动使用 QQ 头像。'),
         ('忘记密码', '登录页点「忘记密码」，填写呼号 / 注册邮箱；邮件服务启用后用邮箱验证码 + 新密码重置，未启用时仍用验证信息。验证码错误/过期可重新发送。'),
         ('编辑资料', '「我的」→「编辑资料」：改昵称、城市、最爱机型、所属分公司、个人简介、个人签名、月度飞行目标。'),
         ('头像上传', '编辑资料页「头像」卡片上传 png/jpg/jpeg/webp 图片，会显示在个人中心、成员列表和成员主页。'),
@@ -11404,8 +11561,8 @@ FEATURE_HELP = [
         ('个人签名', '编辑资料页填写，最多 80 字，显示在个人中心和成员主页。'),
         ('登录记录', '个人中心「最近登录」显示最近 8 次登录时间。'),
         ('导出个人数据', '个人中心「导出个人数据」下载 JSON，包含资料、飞行记录、签到、任务、涂装和讨论。'),
-        ('邀请好友', '个人中心或「邀请好友」页查看你的邀请码/链接；好友注册时填写邀请码，你 +20 分、好友 +10 分。'),
-        ('积分转赠', '「积分明细」页「积分转赠」：填对方呼号和 1~100 分即可转赠，双方都会收到通知。'),
+        ('邀请好友', '个人中心或「邀请好友」页查看你的邀请码/链接；好友通过邀请链接注册，你 +20 分、好友 +10 分。'),
+        ('积分转赠', '「积分明细」页「积分转赠」：填对方用户名和 1~100 分即可转赠，双方都会收到通知。'),
         ('个人名片', '「个人名片」生成可打印的飞行员名片（呼号、职位、等级、积分、飞行数据）。'),
         ('飞行证书', '「飞行证书」生成可打印的证书，含呼号、职位、等级、飞行次数和时长。'),
         ('月度飞行报告', '「月度飞行报告」查看本月飞行次数、时长、常飞航线、常用机型和近 6 个月统计。'),
@@ -11570,7 +11727,7 @@ FEATURE_HELP.append(('九、官方平台连接', [
     ('说明', 'eAIP 与 CAAC 内容由官方平台实时发布，本站仅提供官方入口链接，不转载或缓存其受版权保护的航行资料。'),
 ]))
 FEATURE_HELP.append(('十、安全加固（脚本登录拦截 / DDoS 防护）', [
-    ('禁止脚本登录', '登录与注册需要完成算术人机验证，且由页面脚本计算隐藏校验值并校验来源（同站提交）；非浏览器 User-Agent 的登录/注册请求会被拒绝。同一 IP 10 分钟内失败 5 次将锁定登录 10 分钟。旧登录会话已统一失效，需重新验证。登录状态保持到退出登录或关闭浏览器。'),
+    ('禁止脚本登录', '登录需要完成算术人机验证；注册使用 6 位邮箱验证码。登录与注册都会校验同站来源，并拒绝非浏览器 User-Agent；注册与登录接口均有频率限制。同一 IP 10 分钟内失败 5 次将锁定登录 10 分钟。'),
     ('邮箱验证码（过渡期间保留验证信息）', '邮件服务未启用时，注册 / 忘记密码 / 改邮箱仍使用 4–20 位验证信息（注册必填）；启用 Brevo 后自动切换为邮箱验证码，验证信息不再使用。登录始终不需要验证码。'),
     ('请求限流', '全站每分钟请求上限、每 IP 每分钟 180 次上限；登录、注册、上传、发帖、评论等敏感接口单独限流，超限返回 429 并提示稍后再试。'),
     ('基础防护', '限制请求体最大 8MB、URL 最大 2000 字符，响应带 X-Content-Type-Options、X-Frame-Options、Referrer-Policy 等安全头。'),
@@ -11663,7 +11820,7 @@ def features_page():
                        % (esc_html(n), how) for n, how in items)
         cards.append('<div class="card"><h3>%s</h3>%s</div>' % (esc_html(cat), rows))
     html = ('<h2 class="pagetitle">功能帮助</h2>'
-            '<p class="pagesub">本站目前共有 <b>311</b> 项功能 · 下面是各项功能的使用方法</p>'
+            '<p class="pagesub">本站目前共有 <b>312</b> 项功能 · 下面是各项功能的使用方法</p>'
             '<div class="card"><p class="muted">用页面右上角的「三条扛」菜单或手机底部导航进入各功能。'
             '遇到问题可在「帮助中心」反馈。</p></div>'
             + ''.join(cards))
@@ -12864,7 +13021,7 @@ def admin_bulk():
             '<label>原因<input name="reason" maxlength="60" placeholder="如 活动奖励"></label></div>'
             '<button class="btn" type="submit">批量调整</button></form>'
             '<form class="card form" method="post" action="/admin/import_members"><h3>批量导入成员</h3>'
-            '<label>每行一个：呼号,密码,职位（职位可省略，默认成员）<textarea name="data" rows="5" placeholder="CHY801,123456,学员\\nCHY802,123456"></textarea></label>'
+            '<label>每行一个：用户名,密码,职位（密码 8–64 位含字母数字，职位可省略，默认成员）<textarea name="data" rows="5" placeholder="alice,Abcd1234,学员\\nbob,Abcd12345"></textarea></label>'
             '<button class="btn" type="submit">导入</button></form>'
             '<div class="card"><h3>其他</h3><div class="chips">'
             '<a class="chip" href="/admin/zip">全站数据打包 ZIP</a>'
@@ -12930,15 +13087,17 @@ def admin_import_members():
             row = next(_csv.reader(_io.StringIO(line)))
         except Exception:
             row = [line]
-        username = (row[0] if len(row) > 0 else '').strip().upper()
+        username = (row[0] if len(row) > 0 else '').strip()
         pw = (row[1] if len(row) > 1 else 'CHY123456').strip() or 'CHY123456'
         pos = (row[2] if len(row) > 2 else '成员').strip() or '成员'
-        if not username.startswith('CHY') or len(username) < 5 or len(pw) < 6 or db.execute('SELECT 1 FROM users WHERE username=?', (username,)).fetchone():
+        cid = _new_cid(db) if _username_ok(username) and _password_ok(pw) else ''
+        if (not _username_ok(username) or not _password_ok(pw) or not cid
+                or db.execute('SELECT 1 FROM users WHERE username=? COLLATE NOCASE', (username,)).fetchone()):
             bad += 1
             continue
-        cur = db.execute('INSERT INTO users(username,email,password_hash,role,position,company_id,callsign,created_at,is_admin)'
-                         ' VALUES(?,?,?,?,?,1,?,?,0)',
-                         (username, username.lower() + '@chy.local', hash_password(pw), '成员', pos, username, now_str()))
+        cur = db.execute('INSERT INTO users(username,email,password_hash,role,position,company_id,callsign,created_at,is_admin,cid)'
+                         ' VALUES(?,?,?,?,?,1,?,?,0,?)',
+                         (username, 'u%s@chy.local' % cid, hash_password(pw), '成员', pos, username, now_str(), cid))
         db.execute('UPDATE users SET invite_code=? WHERE id=?', (new_invite_code(db), cur.lastrowid))
         ok += 1
     db.commit()
@@ -13232,6 +13391,11 @@ def icon_png():
     return send_from_directory(BASE_DIR, 'icon.png')
 
 
+@app.route('/reg_bg.jpg')
+def reg_bg_jpg():
+    return send_from_directory(BASE_DIR, 'reg_bg.jpg')
+
+
 @app.route('/logo.png')
 def logo_route():
     return send_from_directory(BASE_DIR, 'logo.png')
@@ -13272,6 +13436,10 @@ def _seed_site_defaults():
 with app.app_context():
     init_db()
     _seed_site_defaults()
+    try:
+        _ensure_user_cids()
+    except Exception:
+        pass
     try:
         _backfill_badge_unlocks()
     except Exception:
